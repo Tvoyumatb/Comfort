@@ -1,4 +1,4 @@
-const APP_VERSION = "123";
+const APP_VERSION = "124";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -2164,26 +2164,33 @@ function renderRevisionReport() {
     const used = usedGramsForGroup(rev, group.id, rev.date);
     const sum = rows.reduce((n, item) => n + Number(item.grams || 0), 0);
     const usedSum = rows.reduce((n, item) => n + usedGramsForItem(rev, item, rev.date), 0);
+    const beforeSum = rows.reduce((n, item) => n + prevItemGrams(rev, item, rev.date), 0);
+    const incSum = rows.reduce((n, item) => n + incomeForItem(rev, item, rev.date), 0);
     const list = rows.map((item) => {
-      const delta = usedGramsForItem(rev, item, rev.date);
+      const before = prevItemGrams(rev, item, rev.date);
       const inc = incomeForItem(rev, item, rev.date);
+      const delta = usedGramsForItem(rev, item, rev.date);
       return `<tr>
-        <td class="name">${escapeHtml(item.name)}${inc ? ` <small>+${formatGrams(inc)}</small>` : ""}</td>
+        <td class="name">${escapeHtml(item.name)}</td>
+        <td>${formatGrams(before)}</td>
+        <td>${inc ? `+${formatGrams(inc)}` : "0"}</td>
         <td>${formatGrams(item.grams)}</td>
         <td>${formatGrams(delta)}</td>
       </tr>`;
     }).join("");
     return `
       <table class="rev-shot-sheet">
-        <colgroup><col class="name"><col class="num"><col class="num"></colgroup>
+        <colgroup><col class="name"><col class="num"><col class="num"><col class="num"><col class="num"></colgroup>
         <thead>
-          <tr class="rev-g group-${group.id}"><th colspan="3">${escapeHtml(group.title)} <small>${income ? `пришло +${formatGrams(income)} г` : "прихода нет"} · ушло ${formatGrams(used)} г</small></th></tr>
-          <tr><th class="name">Марка</th><th>г</th><th>ушло</th></tr>
+          <tr class="rev-g group-${group.id}"><th colspan="5">${escapeHtml(group.title)} <small>приход ${incomeRangeLabel(rev.date)} · ${income ? `+${formatGrams(income)} г` : "нет"} · ушло ${formatGrams(used)} г</small></th></tr>
+          <tr><th class="name">Марка</th><th>Было</th><th>Приход</th><th>Сейчас</th><th>Ушло</th></tr>
         </thead>
         <tbody>
           ${list}
           <tr class="rev-sum">
             <th class="name">Итого</th>
+            <td>${formatGrams(beforeSum)}</td>
+            <td>${incSum ? `+${formatGrams(incSum)}` : "0"}</td>
             <td>${formatGrams(sum)}</td>
             <td>${formatGrams(usedSum)}</td>
           </tr>
@@ -2204,7 +2211,7 @@ function renderRevisionReport() {
   paper.innerHTML = `
     <header class="report-head">
       <h1>${escapeHtml(venueName())} · Ревизия</h1>
-      <p class="report-rates">${month} · снятие ${snap}</p>
+      <p class="report-rates">${month} · снятие ${snap} · приход ${incomeRangeLabel(rev.date)} · ушло = было + приход − сейчас</p>
     </header>
     ${cols
       ? `<div class="rev-shot-cols">${cols}</div>`
@@ -2391,12 +2398,16 @@ function usedGramsForGroup(rev, groupId, fromDate) {
   return before + incomeGramsForGroup(groupId, fromDate) - snapshotGramsForGroup(rev, groupId);
 }
 
-function usedGramsForItem(rev, item, fromDate) {
+function prevItemGrams(rev, item, fromDate) {
   const prev = prevMonthRevision(fromDate);
   const prevItem = (prev?.items || []).find((row) =>
-    itemGroup(row) === itemGroup(item) && normalizeName(row.name) === normalizeName(item.name)
+    itemGroup(row) === itemGroup(item) && stockNamesMatch(row.name, item.name)
   );
-  return Number(prevItem?.grams || 0) + incomeForItem(rev, item, fromDate) - Number(item.grams || 0);
+  return Number(prevItem?.grams || 0);
+}
+
+function usedGramsForItem(rev, item, fromDate) {
+  return prevItemGrams(rev, item, fromDate) + incomeForItem(rev, item, fromDate) - Number(item.grams || 0);
 }
 
 function usedCoals(rev, fromDate) {
@@ -2583,9 +2594,31 @@ function groupTitle(id) {
     || id;
 }
 
+function revisionClosesPrevMonth(fromDate) {
+  return parseISODate(fromDate).getDate() <= 3;
+}
+
+function incomeRange(fromDate) {
+  const date = parseISODate(fromDate);
+  if (revisionClosesPrevMonth(fromDate)) {
+    const start = toISODate(new Date(date.getFullYear(), date.getMonth() - 1, 1));
+    const end = toISODate(new Date(date.getFullYear(), date.getMonth(), 1));
+    return { start, end };
+  }
+  return { start: monthStartISO(fromDate), end: monthEndISO(fromDate) };
+}
+
+function incomeRangeLabel(fromDate) {
+  const { start, end } = incomeRange(fromDate);
+  const last = parseISODate(end);
+  last.setDate(last.getDate() - 1);
+  return `${parseISODate(start).toLocaleDateString("ru-RU")} – ${last.toLocaleDateString("ru-RU")}`;
+}
+
 function inRevisionWindow(iso, fromDate) {
   if (!iso) return false;
-  return iso >= monthStartISO(fromDate) && iso < monthEndISO(fromDate);
+  const { start, end } = incomeRange(fromDate);
+  return iso >= start && iso < end;
 }
 
 function salesForGroup(groupId, fromDate) {
@@ -2623,11 +2656,16 @@ function rowGroup(row) {
   return row.group || brandGroup(row.product);
 }
 
+function brandKey(name) {
+  let key = normalizeName(cleanBrandName(name)).replace(/['’.]/g, "").replace(/[^a-zа-я0-9]+/gi, "");
+  key = key.replace(/xuligan/g, "hooligan").replace(/trofimoff/g, "troffimoff");
+  return key;
+}
+
 function stockNamesMatch(a, b) {
-  const na = normalizeName(a).replace(/\s+\d+\s*g$/i, "").trim();
-  const nb = normalizeName(b).replace(/\s+\d+\s*g$/i, "").trim();
-  if (!na || !nb) return false;
-  return na === nb || na.includes(nb) || nb.includes(na);
+  const ka = brandKey(a);
+  const kb = brandKey(b);
+  return Boolean(ka && kb && ka === kb);
 }
 
 function incomeGramsForGroup(groupId, fromDate) {
@@ -2652,6 +2690,23 @@ function incomeForItem(rev, item, fromDate) {
       return stockNamesMatch(item.name, row.product);
     })
     .reduce((sum, row) => sum + Number(row.qty || 0), 0);
+}
+
+function ensureIncomeBrands(rev, fromDate) {
+  if (!rev.items) rev.items = [];
+  let added = false;
+  (state.tobacco || []).forEach((row) => {
+    if ((row.kind || "tobacco") !== "tobacco") return;
+    if (!inRevisionWindow(row.date, fromDate)) return;
+    const name = cleanBrandName(row.product);
+    if (!name || isGroupTitleName(name)) return;
+    const groupId = rowGroup(row);
+    const exists = rev.items.some((item) => itemGroup(item) === groupId && stockNamesMatch(item.name, name));
+    if (exists) return;
+    rev.items.push({ name, group: groupId, grams: 0 });
+    added = true;
+  });
+  return added;
 }
 
 function snapshotGramsForGroup(rev, groupId) {
@@ -2722,7 +2777,7 @@ function renderRevisionIncome(fromDate) {
     .filter((row) => row.kind === "coal" && inRevisionWindow(row.date, fromDate))
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
   if (!tobacco.length && !coals.length) {
-    box.innerHTML = `<p class="rev-note">Прихода табака и угля за этот месяц нет. Когда добавишь во вкладке Приход — строки появятся здесь.</p>`;
+    box.innerHTML = `<p class="rev-note">Прихода ${incomeRangeLabel(fromDate)} нет. Если табак приходил в эти дни — добавь его во вкладке Приход.</p>`;
     return;
   }
   const tList = tobacco.map((row) => `
@@ -2740,7 +2795,7 @@ function renderRevisionIncome(fromDate) {
   const tSum = tobaccoIncomeTotal(fromDate);
   const cSum = incomeCoals(fromDate);
   box.innerHTML = `
-    <div class="sheet-caption">Приход этого месяца</div>
+    <div class="sheet-caption">Приход ${incomeRangeLabel(fromDate)}</div>
     ${tList}
     ${tSum ? `<div class="sheet-row total"><span>Табак пришло</span><strong>+${formatGrams(tSum)} г</strong></div>` : ""}
     ${cList}
@@ -3011,6 +3066,7 @@ function renderRevision() {
     packInput.value = coalsPerPack();
   }
   const snap = rev.date;
+  if (ensureIncomeBrands(rev, snap)) save();
   const prev = prevMonthRevision(snap);
   fillRevisionTotals(rev, prev);
   renderRevisionIncome(snap);
@@ -3031,9 +3087,11 @@ function renderRevision() {
       const used = usedGramsForGroup(rev, group.id, snap);
       const list = rows.map(({ item, index }) => {
         const inc = incomeForItem(rev, item, snap);
+        const before = prevItemGrams(rev, item, snap);
+        const usedItem = usedGramsForItem(rev, item, snap);
         return `
           <div class="sheet-row rev-item group-${group.id}">
-            <span>${escapeHtml(item.name)}${inc ? `<small class="rev-in">пришло +${formatGrams(inc)} г</small>` : ""}</span>
+            <span>${escapeHtml(item.name)}<small>было ${formatGrams(before)} · пришло +${formatGrams(inc)} · ушло ${formatGrams(usedItem)}</small></span>
             <input type="number" min="0" step="1" inputmode="numeric" value="${item.grams || 0}" data-grams="${index}">
             <button type="button" class="danger compact" data-del-brand="${index}" aria-label="Удалить">×</button>
           </div>
@@ -3041,7 +3099,7 @@ function renderRevision() {
       }).join("");
       return `
         <section class="rev-block group-${group.id}">
-          <h3>${escapeHtml(group.title)} <small>${income ? `пришло +${formatGrams(income)} г` : "прихода нет"} · ушло ${formatGrams(used)} г</small></h3>
+          <h3>${escapeHtml(group.title)} <small>приход ${incomeRangeLabel(snap)} · ${income ? `+${formatGrams(income)} г` : "нет"} · ушло ${formatGrams(used)} г</small></h3>
           ${list}
         </section>
       `;

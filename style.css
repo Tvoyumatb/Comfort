@@ -1498,10 +1498,6 @@ body[data-venue="shishka"] .rates-open {
   background: #fff;
 }
 
-.rev-shot-sheet col.num {
-  width: 68px;
-}
-
 .rev-shot-sheet th,
 .rev-shot-sheet td {
   border: 1px solid #c8c8c8;
@@ -1524,12 +1520,18 @@ body[data-venue="shishka"] .rates-open {
   font-weight: 600;
 }
 
+.rev-shot-sheet col.num {
+  width: 54px;
+}
+
 .rev-shot-sheet td:nth-child(2),
 .rev-shot-sheet td:nth-child(3),
 .rev-shot-sheet td:nth-child(4),
+.rev-shot-sheet td:nth-child(5),
 .rev-shot-sheet th:nth-child(2),
 .rev-shot-sheet th:nth-child(3),
 .rev-shot-sheet th:nth-child(4),
+.rev-shot-sheet th:nth-child(5),
 .rev-shot-sheet .rev-sum td {
   text-align: right;
 }

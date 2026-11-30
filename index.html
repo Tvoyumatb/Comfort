@@ -23,7 +23,7 @@
   </style>
   <script>
     (function () {
-      var BUILD = "123";
+      var BUILD = "124";
       var params = new URLSearchParams(location.search);
       window.forceJournalReload = function () {
         params.set("n", Date.now());
@@ -128,7 +128,7 @@
         <button type="button" class="icon-btn" id="prevRevMonth" aria-label="Предыдущий месяц">‹</button>
         <div class="period-label">
           <strong id="revMonthLabel">—</strong>
-          <span>Снятие остатка. Приход табака и угля за этот месяц виден ниже</span>
+          <span>Снятие 1-го числа берёт приход за прошлый месяц. Ушло = было + приход − сейчас</span>
         </div>
         <button type="button" class="icon-btn" id="nextRevMonth" aria-label="Следующий месяц">›</button>
       </div>
