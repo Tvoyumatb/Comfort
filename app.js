@@ -1,4 +1,4 @@
-const APP_VERSION = "125";
+const APP_VERSION = "126";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -183,10 +183,10 @@ const INCOME = {
   },
   coal: {
     title: "Приход угля",
-    hint: "Сначала добавь название угля, потом коробки. Обычно 72 шт в коробке",
+    hint: "Пиши пачки по 1 кг. В пачке 72 шт — штуки посчитает сам",
     name: "Название угля",
     placeholder: "CocoNara, Tom Coco...",
-    qty: "Пачек",
+    qty: "Пачек (1 кг)",
     unit: "шт",
     qtyStat: "Штук",
     empty: "Прихода угля пока нет",
@@ -2242,11 +2242,11 @@ function renderRevisionReport() {
           <td>${formatGrams(usedTotal)}</td>
         </tr>
         <tr>
-          <th class="name">Угли, шт</th>
-          <td>${formatGrams(prevCoals)}</td>
-          <td>${formatGrams(coalIn)}</td>
-          <td>${formatGrams(nowCoals)}</td>
-          <td>${formatGrams(usedCoalsN)}</td>
+          <th class="name">Угли</th>
+          <td>${formatCoalAmount(prevCoals)}</td>
+          <td>${formatCoalAmount(coalIn)}</td>
+          <td>${formatCoalAmount(nowCoals)}</td>
+          <td>${formatCoalAmount(usedCoalsN)}</td>
         </tr>
       </tbody>
     </table>
@@ -2561,7 +2561,46 @@ function incomingCoalPacks(name, perPack) {
 
 function formatBoxes(n) {
   const value = Math.round(Number(n || 0) * 10) / 10;
-  return `${value} кор.`;
+  return `${value} пач.`;
+}
+
+function formatPackCount(n) {
+  const value = Math.round(Number(n || 0) * 10) / 10;
+  return String(value);
+}
+
+function formatCoalAmount(pieces, perPack = coalsPerPack()) {
+  const size = Math.max(1, Number(perPack) || coalsPerPack());
+  const packs = Number(pieces || 0) / size;
+  return `${formatPackCount(packs)} пач. · ${formatGrams(pieces)} шт`;
+}
+
+function revisionCoalPacks(rev) {
+  const per = coalsPerPack();
+  if (rev?.coalPacks != null && rev.coalPacks !== "") return Number(rev.coalPacks || 0);
+  return Number(rev?.coals || 0) / per;
+}
+
+function setRevisionCoalPacks(rev, packs) {
+  const per = coalsPerPack();
+  rev.coalPacks = Number(packs || 0);
+  rev.coals = Math.round(rev.coalPacks * per);
+}
+
+function updateCoalsPiecesHint(rev) {
+  const el = $("#coalsPiecesHint");
+  if (!el) return;
+  const per = coalsPerPack();
+  const packs = revisionCoalPacks(rev);
+  el.textContent = `= ${formatPackCount(packs)} × ${per} → ${formatGrams(rev?.coals || 0)} шт`;
+}
+
+function updateCoalPackPreview() {
+  const el = $("#coalPackPreview");
+  if (!el) return;
+  const packs = Number(document.querySelector('#coalForm [name="packs"]')?.value || 0);
+  const per = Math.max(1, Number(document.querySelector('#coalForm [name="perPack"]')?.value || coalsPerPack()));
+  el.textContent = `${formatPackCount(packs)} пач. × ${per} = ${formatGrams(packs * per)} шт`;
 }
 
 function normalizeName(name) {
@@ -2864,14 +2903,15 @@ function fillRevisionTotals(rev, prev) {
   if ($("#revisionIncome")) $("#revisionIncome").textContent = formatGrams(tobaccoIn);
   if ($("#revisionTotal")) $("#revisionTotal").textContent = formatGrams(nowTotal);
   if ($("#revisionUsed")) $("#revisionUsed").textContent = formatGrams(usedTotal);
-  if ($("#coalsPrev")) $("#coalsPrev").textContent = `${formatGrams(prevCoals)} шт`;
-  if ($("#coalsIncome")) $("#coalsIncome").textContent = `${formatGrams(coalIn)} шт`;
-  if ($("#coalsNow")) $("#coalsNow").textContent = `${formatGrams(nowCoals)} шт`;
+  if ($("#coalsPrev")) $("#coalsPrev").textContent = formatCoalAmount(prevCoals);
+  if ($("#coalsIncome")) $("#coalsIncome").textContent = formatCoalAmount(coalIn);
+  if ($("#coalsNow")) $("#coalsNow").textContent = formatCoalAmount(nowCoals);
   const coalsRemain = $("#coalsRemain");
   if (coalsRemain) {
-    coalsRemain.textContent = `${formatGrams(coalsUsed)} шт`;
+    coalsRemain.textContent = formatCoalAmount(coalsUsed);
     coalsRemain.classList.toggle("low-stock", coalsUsed > 0);
   }
+  updateCoalsPiecesHint(rev);
 }
 
 function remainCoals(rev, fromDate) {
@@ -3106,7 +3146,11 @@ function renderRevision() {
   if (tangiersBrandOpt) tangiersBrandOpt.hidden = db.current === "shishka";
   const tangiersIncomeOpt = document.querySelector('#incomeGroupSelect option[value="tangiers"]');
   if (tangiersIncomeOpt) tangiersIncomeOpt.hidden = db.current === "shishka";
-  $("#coalsInput").value = rev.coals || 0;
+  const coalsInput = $("#coalsInput");
+  if (coalsInput && document.activeElement !== coalsInput) {
+    coalsInput.value = formatPackCount(revisionCoalPacks(rev));
+  }
+  updateCoalsPiecesHint(rev);
   if (!Array.isArray(state.hookahSales)) state.hookahSales = [];
   const packInput = document.querySelector('#coalForm [name="perPack"]');
   if (packInput && document.activeElement !== packInput) {
@@ -3315,6 +3359,7 @@ function syncIncomeForm() {
   if (tobaccoForm) tobaccoForm.hidden = isCoal;
   const coalForm = $("#coalForm");
   if (coalForm) coalForm.hidden = !isCoal;
+  if (isCoal) updateCoalPackPreview();
   if (isInventory && stockSelect && isMouthpiece(stockSelect.value)) {
     $("#qtyLabelText").textContent = "Пачек";
   }
@@ -3406,8 +3451,12 @@ function renderTobacco() {
       <div class="stat"><span>Сумма</span><b>${formatSum(sum)}</b></div>
     `;
   } else {
+    const coalPacks = incomingKind === "coal"
+      ? rows.reduce((sum, row) => sum + coalRowPacks(row, coalsPerPack()), 0)
+      : 0;
     $("#tobaccoStats").innerHTML = `
       <div class="stat"><span>Поступлений</span><b>${rows.length}</b></div>
+      ${incomingKind === "coal" ? `<div class="stat"><span>Пачек (1 кг)</span><b>${formatPackCount(coalPacks)}</b></div>` : ""}
       <div class="stat"><span>${meta.qtyStat}</span><b>${formatGrams(qty)}</b></div>
       <div class="stat"><span>Сумма</span><b>${formatSum(sum)}</b></div>
       <div class="stat"><span>Последний приход</span><b>${last}</b></div>
@@ -3810,7 +3859,7 @@ $("#revisionRows").addEventListener("click", (e) => {
 $("#coalsInput").addEventListener("input", (e) => {
   const rev = shownRevision();
   if (!rev) return;
-  rev.coals = Number(e.target.value || 0);
+  setRevisionCoalPacks(rev, e.target.value);
   save();
   fillRevisionTotals(rev, prevMonthRevision(rev.date));
   const coalsWarn = $("#coalsWarn");
@@ -3848,6 +3897,10 @@ $("#coalsPerHookah")?.addEventListener("input", (e) => {
   renderRevision();
 });
 
+["packs", "perPack"].forEach((name) => {
+  document.querySelector(`#coalForm [name="${name}"]`)?.addEventListener("input", updateCoalPackPreview);
+});
+
 $("#coalForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target));
@@ -3864,6 +3917,9 @@ $("#coalForm").addEventListener("submit", (e) => {
   save();
   e.target.reset();
   setTodayDefaults();
+  const perInput = document.querySelector('#coalForm [name="perPack"]');
+  if (perInput) perInput.value = String(perPack);
+  updateCoalPackPreview();
   incomingKind = "coal";
   renderRevision();
   renderTobacco();

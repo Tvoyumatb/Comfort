@@ -23,7 +23,7 @@
   </style>
   <script>
     (function () {
-      var BUILD = "125";
+      var BUILD = "126";
       var params = new URLSearchParams(location.search);
       window.forceJournalReload = function () {
         params.set("n", Date.now());
@@ -154,8 +154,8 @@
         <div id="revisionRows"></div>
         <div class="sheet-caption">2. Остаток углей</div>
         <label class="sheet-row coals" id="coalsInputRow">
-          <span>Угли на снятии, шт</span>
-          <input type="number" id="coalsInput" min="0" step="1" inputmode="numeric">
+          <span>Пачек на снятии (1 кг)<small id="coalsPiecesHint">= 0 шт</small></span>
+          <input type="number" id="coalsInput" min="0" step="1" inputmode="decimal">
         </label>
         <div class="sheet-caption">3. Остаток</div>
         <div class="sheet-row total">
@@ -291,7 +291,7 @@
 
       <form class="card form" id="coalForm" hidden>
         <h2>Добавить уголь</h2>
-        <p class="hint">Коробка обычно 72 шт. Если приедет другая — поменяй число в коробке.</p>
+        <p class="hint">Пиши сколько пачек по 1 кг. В пачке 72 шт — штуки посчитает сам.</p>
         <label>Название угля
           <input type="text" name="product" list="coalNamesList" placeholder="Например CocoNara" required>
         </label>
@@ -302,20 +302,21 @@
           </span>
         </label>
         <div class="row">
-          <label>Коробок
+          <label>Пачек (1 кг)
             <input type="number" name="packs" min="1" step="1" value="1" required>
           </label>
-          <label>Шт в коробке
+          <label>Шт в пачке
             <input type="number" name="perPack" min="1" step="1" value="72">
           </label>
         </div>
+        <p class="hint" id="coalPackPreview">1 пач. × 72 = 72 шт</p>
         <label>Сумма
           <input type="number" name="sum" min="0" step="0.01" placeholder="0">
         </label>
         <label>Комментарий
           <input type="text" name="note" placeholder="Поставщик / накладная">
         </label>
-        <button type="submit" class="primary">Добавить коробки</button>
+        <button type="submit" class="primary">Записать пачки</button>
       </form>
 
       <div class="list" id="tobaccoList"></div>
