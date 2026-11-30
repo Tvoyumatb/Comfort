@@ -23,7 +23,7 @@
   </style>
   <script>
     (function () {
-      var BUILD = "128";
+      var BUILD = "129";
       var params = new URLSearchParams(location.search);
       window.forceJournalReload = function () {
         params.set("n", Date.now());
@@ -128,13 +128,13 @@
         <button type="button" class="icon-btn" id="prevRevMonth" aria-label="Предыдущий месяц">‹</button>
         <div class="period-label">
           <strong id="revMonthLabel">—</strong>
-          <span>Снятие 1-го числа берёт приход за прошлый месяц. Ушло = было + приход − сейчас</span>
+          <span>Дату ревизии можно поставить чуть раньше или позже. Ушло = было + приход − сейчас</span>
         </div>
         <button type="button" class="icon-btn" id="nextRevMonth" aria-label="Следующий месяц">›</button>
       </div>
       <button type="button" class="ghost rev-preview-btn" id="revisionReportBtn">Просмотр ревизии</button>
       <div class="card sheet">
-        <label class="sheet-date">Дата снятия в этом месяце
+        <label class="sheet-date">Дата ревизии
           <span class="date-wrap">
             <input type="date" id="revisionDate">
           </span>

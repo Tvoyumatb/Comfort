@@ -1,4 +1,4 @@
-const APP_VERSION = "128";
+const APP_VERSION = "129";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -1374,6 +1374,12 @@ function toISODate(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+function addDaysISO(iso, days) {
+  const date = parseISODate(iso);
+  date.setDate(date.getDate() + Number(days || 0));
+  return toISODate(date);
+}
+
 function parseISODate(value) {
   const [y, m, d] = value.split("-").map(Number);
   return new Date(y, m - 1, d);
@@ -2377,11 +2383,21 @@ function fillRevisionBrands(rev) {
   return split || folded;
 }
 
+function revisionPeriodKey(revOrDate) {
+  if (revOrDate && typeof revOrDate === "object") {
+    return revOrDate.month || monthKey(parseISODate(revOrDate.date));
+  }
+  const iso = String(revOrDate || "");
+  const hit = (state.revisions || []).find((rev) => rev.date === iso && rev.month);
+  if (hit) return hit.month;
+  return iso ? monthKey(parseISODate(iso)) : monthKey(viewRevMonth);
+}
+
 function revisionForMonth(iso) {
   const key = monthKey(parseISODate(iso));
   return (state.revisions || [])
-    .filter((rev) => monthKey(parseISODate(rev.date)) === key)
-    .sort((a, b) => b.date.localeCompare(a.date))[0];
+    .filter((rev) => (rev.month || monthKey(parseISODate(rev.date))) === key)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
 }
 
 function ensureRevision(date) {
@@ -2390,7 +2406,7 @@ function ensureRevision(date) {
   if (!rev) {
     const prev = prevMonthRevision(iso);
     rev = {
-      date: clampDateToMonth(iso, iso),
+      date: iso,
       month: monthKey(parseISODate(iso)),
       coals: 0,
       items: (prev?.items || []).map((item) => ({
@@ -2409,8 +2425,9 @@ function ensureRevision(date) {
 }
 
 function prevMonthRevision(fromDate) {
-  const date = parseISODate(fromDate);
-  return revisionForMonth(toISODate(new Date(date.getFullYear(), date.getMonth() - 1, 1)));
+  const key = revisionPeriodKey(fromDate);
+  const [y, m] = key.split("-").map(Number);
+  return revisionForMonth(toISODate(new Date(y, m - 2, 1)));
 }
 
 function usedGramsForGroup(rev, groupId, fromDate) {
@@ -2654,17 +2671,18 @@ function groupTitle(id) {
     || id;
 }
 
-function revisionClosesPrevMonth(fromDate) {
-  return parseISODate(fromDate).getDate() <= 3;
+function revisionDateSlack(monthISO) {
+  return {
+    min: addDaysISO(monthStartISO(monthISO), -10),
+    max: addDaysISO(lastDayOfMonthISO(monthISO), 10),
+  };
 }
 
 function incomeRange(fromDate) {
-  const date = parseISODate(fromDate);
-  if (revisionClosesPrevMonth(fromDate)) {
-    const start = toISODate(new Date(date.getFullYear(), date.getMonth() - 1, 1));
-    const end = toISODate(new Date(date.getFullYear(), date.getMonth(), 1));
-    return { start, end };
-  }
+  const prev = prevMonthRevision(fromDate);
+  const end = addDaysISO(fromDate, 1);
+  const start = prev?.date || monthStartISO(fromDate);
+  if (start < end) return { start, end };
   return { start: monthStartISO(fromDate), end: monthEndISO(fromDate) };
 }
 
@@ -3128,7 +3146,7 @@ function pruneEmptyRevisions() {
 }
 
 function shownRevision() {
-  return ensureRevision($("#revisionDate")?.value || toISODate(viewRevMonth));
+  return ensureRevision(toISODate(viewRevMonth));
 }
 
 function formatGrams(n) {
@@ -3145,19 +3163,24 @@ function renderRevision() {
   resetStock(state, db.current);
   pruneEmptyRevisions();
   const monthISO = toISODate(viewRevMonth);
+  const slack = revisionDateSlack(monthISO);
   const dateInput = $("#revisionDate");
+  const rev = ensureRevision(monthISO);
+  rev.month = monthKey(viewRevMonth);
   if (dateInput) {
-    const min = monthStartISO(monthISO);
-    const max = lastDayOfMonthISO(monthISO);
-    dateInput.min = min;
-    dateInput.max = max;
+    dateInput.min = slack.min;
+    dateInput.max = slack.max;
     if (document.activeElement !== dateInput) {
-      dateInput.value = clampDateToMonth(dateInput.value || max, monthISO);
+      const picked = dateInput.value || rev.date;
+      dateInput.value = picked && picked >= slack.min && picked <= slack.max
+        ? picked
+        : (rev.date && rev.date >= slack.min && rev.date <= slack.max
+          ? rev.date
+          : lastDayOfMonthISO(monthISO));
     }
   }
-  const date = dateInput?.value || lastDayOfMonthISO(monthISO);
-  const rev = ensureRevision(date);
-  rev.date = clampDateToMonth(date, monthISO);
+  const date = dateInput?.value || rev.date || lastDayOfMonthISO(monthISO);
+  if (date) rev.date = date;
   shownRevDate = rev.date;
   const monthLabel = $("#revMonthLabel");
   if (monthLabel) {
@@ -3852,10 +3875,17 @@ $("#nextLoungeMonth")?.addEventListener("click", () => {
 
 $("#revisionDate").addEventListener("change", () => {
   const iso = $("#revisionDate").value;
-  if (iso) {
+  if (!iso) return;
+  const monthISO = toISODate(viewRevMonth);
+  const slack = revisionDateSlack(monthISO);
+  if (iso < slack.min || iso > slack.max) {
     const date = parseISODate(iso);
     viewRevMonth = new Date(date.getFullYear(), date.getMonth(), 1);
   }
+  const rev = ensureRevision(toISODate(viewRevMonth));
+  rev.date = iso;
+  rev.month = monthKey(viewRevMonth);
+  save();
   renderRevision();
 });
 
@@ -4814,7 +4844,7 @@ $("#addChecklistItemForm").addEventListener("submit", (e) => {
 $("#snapshotBtn")?.addEventListener("click", () => {
   const rev = shownRevision();
   if (!rev) return;
-  rev.date = clampDateToMonth($("#revisionDate").value || toISODate(viewRevMonth), toISODate(viewRevMonth));
+  rev.date = $("#revisionDate").value || rev.date || toISODate(viewRevMonth);
   save();
   renderRevision();
 });
