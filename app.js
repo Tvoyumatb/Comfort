@@ -1,4 +1,4 @@
-const APP_VERSION = "129";
+const APP_VERSION = "130";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -2173,10 +2173,7 @@ function revisionReportLabel(rev) {
 function renderRevisionReport() {
   const paper = $("#reportPaper");
   if (!paper) return;
-  const monthISO = toISODate(viewRevMonth);
-  const date = $("#revisionDate")?.value || lastDayOfMonthISO(monthISO);
-  const rev = ensureRevision(date);
-  const prev = prevMonthRevision(rev.date);
+  const rev = shownRevision();
   const groups = REVISION_GROUPS.filter((group) => db.current !== "shishka" || group.id !== "tangiers");
   const { month, snap } = revisionReportLabel(rev);
   let itemCount = 0;
@@ -2186,87 +2183,50 @@ function renderRevisionReport() {
       .sort((a, b) => a.name.localeCompare(b.name, "ru", { sensitivity: "base", numeric: true }));
     if (!rows.length) return "";
     itemCount += rows.length;
-    const income = incomeGramsForGroup(group.id, rev.date);
-    const used = usedGramsForGroup(rev, group.id, rev.date);
     const sum = rows.reduce((n, item) => n + Number(item.grams || 0), 0);
-    const usedSum = rows.reduce((n, item) => n + usedGramsForItem(rev, item, rev.date), 0);
-    const beforeSum = rows.reduce((n, item) => n + prevItemGrams(rev, item, rev.date), 0);
-    const incSum = rows.reduce((n, item) => n + incomeForItem(rev, item, rev.date), 0);
-    const list = rows.map((item) => {
-      const before = prevItemGrams(rev, item, rev.date);
-      const inc = incomeForItem(rev, item, rev.date);
-      const delta = usedGramsForItem(rev, item, rev.date);
-      return `<tr>
+    const list = rows.map((item) => `<tr>
         <td class="name">${escapeHtml(item.name)}</td>
-        <td>${formatGrams(before)}</td>
-        <td>${inc ? `+${formatGrams(inc)}` : "0"}</td>
         <td>${formatGrams(item.grams)}</td>
-        <td>${formatGrams(delta)}</td>
-      </tr>`;
-    }).join("");
+      </tr>`).join("");
     return `
       <table class="rev-shot-sheet">
-        <colgroup><col class="name"><col class="num"><col class="num"><col class="num"><col class="num"></colgroup>
+        <colgroup><col class="name"><col class="num"></colgroup>
         <thead>
-          <tr class="rev-g group-${group.id}"><th colspan="5">${escapeHtml(group.title)} <small>приход ${incomeRangeLabel(rev.date)} · ${income ? `+${formatGrams(income)} г` : "нет"} · ушло ${formatGrams(used)} г</small></th></tr>
-          <tr><th class="name">Марка</th><th>Было</th><th>Приход</th><th>Сейчас</th><th>Ушло</th></tr>
+          <tr class="rev-g group-${group.id}"><th colspan="2">${escapeHtml(group.title)}</th></tr>
+          <tr><th class="name">Марка</th><th>г</th></tr>
         </thead>
         <tbody>
           ${list}
           <tr class="rev-sum">
             <th class="name">Итого</th>
-            <td>${formatGrams(beforeSum)}</td>
-            <td>${incSum ? `+${formatGrams(incSum)}` : "0"}</td>
             <td>${formatGrams(sum)}</td>
-            <td>${formatGrams(usedSum)}</td>
           </tr>
         </tbody>
       </table>
     `;
   }).join("");
-  const prevTotal = prev ? revisionTotal(prev) : 0;
   const nowTotal = revisionTotal(rev);
-  const tobaccoIn = tobaccoIncomeTotal(rev.date);
-  const coalIn = incomeCoals(rev.date);
-  const usedTotal = prevTotal + tobaccoIn - nowTotal;
-  const prevCoals = Number(prev?.coals || 0);
   const nowCoals = Number(rev.coals || 0);
-  const usedCoalsN = prevCoals + coalIn - nowCoals;
   paper.classList.add("rev-shot");
   paper.classList.toggle("is-dense", itemCount > 14);
   paper.innerHTML = `
     <header class="report-head">
       <h1>${escapeHtml(venueName())} · Ревизия</h1>
-      <p class="report-rates">${month} · снятие ${snap} · приход ${incomeRangeLabel(rev.date)} · ушло = было + приход − сейчас</p>
+      <p class="report-rates">${month} · снятие ${snap}</p>
     </header>
     ${cols
       ? `<div class="rev-shot-cols">${cols}</div>`
       : `<p class="rev-shot-empty">Марок в этом месяце нет</p>`}
     <table class="rev-shot-sheet rev-shot-foot">
-      <colgroup><col class="name"><col class="num"><col class="num"><col class="num"><col class="num"></colgroup>
-      <thead>
-        <tr>
-          <th class="name"></th>
-          <th>Прошлый</th>
-          <th>Приход</th>
-          <th>Снятие</th>
-          <th>Ушло</th>
-        </tr>
-      </thead>
+      <colgroup><col class="name"><col class="num"></colgroup>
       <tbody>
         <tr>
           <th class="name">Табак, г</th>
-          <td>${formatGrams(prevTotal)}</td>
-          <td>${formatGrams(tobaccoIn)}</td>
           <td>${formatGrams(nowTotal)}</td>
-          <td>${formatGrams(usedTotal)}</td>
         </tr>
         <tr>
           <th class="name">Угли</th>
-          <td>${formatCoalAmount(prevCoals)}</td>
-          <td>${formatCoalAmount(coalIn)}</td>
           <td>${formatCoalAmount(nowCoals)}</td>
-          <td>${formatCoalAmount(usedCoalsN)}</td>
         </tr>
       </tbody>
     </table>
