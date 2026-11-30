@@ -1,4 +1,4 @@
-const APP_VERSION = "124";
+const APP_VERSION = "125";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -51,6 +51,10 @@ const PREMIUM_BRANDS = [
 
 const CLASSIC_PACK_BRANDS = ["Banger", "Blackburn", "Bliss", "Chabacco"];
 
+const REVISION_BRAND_FAMILIES = [
+  { name: "Darkside", aliases: ["darkside", "sabotage", "xperience", "experience"] },
+];
+
 const DEFAULT_BRANDS = [
   ...CLASSIC_PACK_BRANDS,
   "Overdose",
@@ -79,6 +83,8 @@ const TOBACCO_PACKS = [
   { name: "Starline", packs: [250] },
   { name: "Musthave", packs: [125, 250] },
   { name: "Darkside", packs: [30, 100, 250] },
+  { name: "Sabotage", packs: [30, 100, 250] },
+  { name: "Xperience", packs: [30, 100, 250] },
   { name: "Spectrum", packs: [40, 100, 200] },
   { name: "Sebero", packs: [40, 65, 200] },
   { name: "Hooligan", packs: [25, 200] },
@@ -2350,10 +2356,11 @@ function splitCombinedClassicPack(rev) {
 function fillRevisionBrands(rev) {
   if (!rev.items) rev.items = [];
   const split = splitCombinedClassicPack(rev);
+  const folded = foldRevisionFamilies(rev);
   rev.items.forEach((item) => {
     if (!item.group) item.group = brandGroup(item.name);
   });
-  return split;
+  return split || folded;
 }
 
 function revisionForMonth(iso) {
@@ -2662,10 +2669,50 @@ function brandKey(name) {
   return key;
 }
 
+function revisionBrandFamily(name) {
+  const key = brandKey(name);
+  if (!key) return null;
+  return REVISION_BRAND_FAMILIES.find((family) => {
+    const names = [family.name, ...(family.aliases || [])];
+    return names.some((alias) => brandKey(alias) === key);
+  }) || null;
+}
+
+function revisionBrandKey(name) {
+  return brandKey(revisionBrandFamily(name)?.name || name);
+}
+
+function revisionBrandName(name) {
+  return revisionBrandFamily(name)?.name || cleanBrandName(name);
+}
+
 function stockNamesMatch(a, b) {
-  const ka = brandKey(a);
-  const kb = brandKey(b);
+  const ka = revisionBrandKey(a);
+  const kb = revisionBrandKey(b);
   return Boolean(ka && kb && ka === kb);
+}
+
+function foldRevisionFamilies(rev) {
+  if (!rev?.items?.length) return false;
+  const next = [];
+  const index = new Map();
+  let changed = false;
+  rev.items.forEach((item) => {
+    const canon = revisionBrandName(item.name);
+    const key = `${itemGroup(item)}:${revisionBrandKey(item.name)}`;
+    const prev = index.get(key);
+    if (!prev) {
+      const row = { ...item, name: canon || item.name };
+      if (canon && canon !== item.name) changed = true;
+      index.set(key, row);
+      next.push(row);
+      return;
+    }
+    prev.grams = Number(prev.grams || 0) + Number(item.grams || 0);
+    changed = true;
+  });
+  if (changed) rev.items = next;
+  return changed;
 }
 
 function incomeGramsForGroup(groupId, fromDate) {
@@ -2698,7 +2745,7 @@ function ensureIncomeBrands(rev, fromDate) {
   (state.tobacco || []).forEach((row) => {
     if ((row.kind || "tobacco") !== "tobacco") return;
     if (!inRevisionWindow(row.date, fromDate)) return;
-    const name = cleanBrandName(row.product);
+    const name = revisionBrandName(row.product);
     if (!name || isGroupTitleName(name)) return;
     const groupId = rowGroup(row);
     const exists = rev.items.some((item) => itemGroup(item) === groupId && stockNamesMatch(item.name, name));
