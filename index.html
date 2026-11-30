@@ -23,7 +23,7 @@
   </style>
   <script>
     (function () {
-      var BUILD = "130";
+      var BUILD = "131";
       var params = new URLSearchParams(location.search);
       window.forceJournalReload = function () {
         params.set("n", Date.now());
@@ -201,8 +201,6 @@
         </p>
       </div>
 
-      <div class="stats" id="tobaccoStats"></div>
-
       <div class="card form scan-card no-print">
         <h2>Фото накладной</h2>
         <p class="hint">Сфоткай чек на сайте. Я разберу позиции, ты проверишь и только потом можно записать.</p>
@@ -275,14 +273,9 @@
           <input type="text" name="supplier" list="suppliersList" placeholder="Поставщик">
         </label>
         <datalist id="suppliersList"></datalist>
-        <div class="row">
-          <label id="qtyFieldWrap"><span id="qtyLabelText">Граммы</span>
-            <input type="number" name="qty" min="0" step="1" placeholder="0">
-          </label>
-          <label>Сумма
-            <input type="number" name="sum" min="0" step="0.01" placeholder="0">
-          </label>
-        </div>
+        <label id="qtyFieldWrap"><span id="qtyLabelText">Граммы</span>
+          <input type="number" name="qty" min="0" step="1" placeholder="0">
+        </label>
         <label>Накладная / комментарий
           <input type="text" name="note" placeholder="Номер документа">
         </label>
@@ -310,9 +303,6 @@
           </label>
         </div>
         <p class="hint" id="coalPackPreview">1 пач. × 72 = 72 шт</p>
-        <label>Сумма
-          <input type="number" name="sum" min="0" step="0.01" placeholder="0">
-        </label>
         <label>Комментарий
           <input type="text" name="note" placeholder="Поставщик / накладная">
         </label>

@@ -1,4 +1,4 @@
-const APP_VERSION = "130";
+const APP_VERSION = "131";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -3441,33 +3441,7 @@ function renderTobacco() {
   syncIncomeForm();
   const meta = INCOME[incomingKind];
   const rows = incomingRows();
-  const qty = rows.reduce((sum, t) => sum + Number(t.qty || 0), 0);
-  const sum = rows.reduce((s, t) => s + Number(t.sum || 0), 0);
-  const last = rows[0]?.date ? parseISODate(rows[0].date).toLocaleDateString("ru-RU") : "—";
   renderIncomeGroups();
-
-  if (incomingKind === "tobacco") {
-    $("#tobaccoStats").innerHTML = REVISION_GROUPS.filter((group) => db.current !== "shishka" || group.id !== "tangiers").map((group, index) => {
-      const grams = rows
-        .filter((row) => rowGroup(row) === group.id)
-        .reduce((total, row) => total + Number(row.qty || 0), 0);
-      return `<div class="stat group-${group.id}"><span>${index + 1}. ${group.title}</span><b>${formatGrams(grams)} г</b></div>`;
-    }).join("") + `
-      <div class="stat"><span>Всего</span><b>${formatGrams(qty)} г</b></div>
-      <div class="stat"><span>Сумма</span><b>${formatSum(sum)}</b></div>
-    `;
-  } else {
-    const coalPacks = incomingKind === "coal"
-      ? rows.reduce((sum, row) => sum + coalRowPacks(row, coalsPerPack()), 0)
-      : 0;
-    $("#tobaccoStats").innerHTML = `
-      <div class="stat"><span>Поступлений</span><b>${rows.length}</b></div>
-      ${incomingKind === "coal" ? `<div class="stat"><span>Пачек (1 кг)</span><b>${formatPackCount(coalPacks)}</b></div>` : ""}
-      <div class="stat"><span>${meta.qtyStat}</span><b>${formatGrams(qty)}</b></div>
-      <div class="stat"><span>Сумма</span><b>${formatSum(sum)}</b></div>
-      <div class="stat"><span>Последний приход</span><b>${last}</b></div>
-    `;
-  }
 
   if (!rows.length) {
     $("#tobaccoList").innerHTML = `<p class="empty">${incomingKind === "tobacco" ? "Выбери тип, укажи граммы и нажми «Записать приход»" : meta.empty}</p>`;
@@ -3487,7 +3461,6 @@ function renderTobacco() {
         </div>
         <p class="meta">
           ${parseISODate(t.date).toLocaleDateString("ru-RU")} · ${incomingKind === "coal" ? coalMeta(t) : `${formatGrams(t.qty)} ${meta.unit}`}
-          ${t.sum ? ` · ${formatSum(t.sum)}` : ""}
           ${t.supplier ? `<br>${escapeHtml(t.supplier)}` : ""}
           ${t.note ? `<br>${escapeHtml(t.note)}` : ""}
         </p>
@@ -4296,9 +4269,6 @@ function renderInvoiceDraft() {
             <label>${row.kind === "coal" ? "Пачек" : row.kind === "inventory" ? "Штук" : "Граммы"}
               <input type="number" data-scan-qty="${index}" min="0" step="1" value="${row.kind === "coal" ? row.packs || row.qty : row.qty}">
             </label>
-            <label>Сумма
-              <input type="number" data-scan-sum="${index}" min="0" step="1" value="${row.sum || 0}">
-            </label>
           </div>
         </div>
       `).join("")}
@@ -4322,7 +4292,7 @@ function collectInvoiceDraft() {
     product: document.querySelector(`[data-scan-product="${index}"]`)?.value.trim() || row.product,
     qty: Number(document.querySelector(`[data-scan-qty="${index}"]`)?.value || 0),
     packs: Number(document.querySelector(`[data-scan-qty="${index}"]`)?.value || 0),
-    sum: Number(document.querySelector(`[data-scan-sum="${index}"]`)?.value || 0),
+    sum: 0,
   }));
 }
 
