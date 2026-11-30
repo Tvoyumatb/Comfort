@@ -1,4 +1,4 @@
-const APP_VERSION = "127";
+const APP_VERSION = "128";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -54,6 +54,7 @@ const CLASSIC_PACK_BRANDS = ["Banger", "Blackburn", "Bliss", "Chabacco"];
 const REVISION_BRAND_FAMILIES = [
   { name: "Darkside", aliases: ["darkside", "sabotage", "xperience", "xperince", "experience"] },
   { name: "Северный", aliases: ["северный", "severniy", "severnyy", "seberniy", "severniyoven"] },
+  { name: "Blackburn", aliases: ["blackburn", "black burn", "блэкберн", "блекберн"] },
 ];
 
 const DEFAULT_BRANDS = [
@@ -831,6 +832,15 @@ function setSyncStatus(text) {
   if (el) el.textContent = text;
 }
 
+function isTypingNow() {
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = el.tagName;
+  if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") return false;
+  if (el.type === "button" || el.type === "submit" || el.type === "checkbox") return false;
+  return true;
+}
+
 function save() {
   db.updatedAt = Date.now();
   lastLocalEdit = db.updatedAt;
@@ -968,9 +978,11 @@ function applyRemote(remote, status) {
   cloudApplying = true;
   applyCloud(remote);
   saveLocal();
-  syncVenueUi();
-  setTodayDefaults();
-  render();
+  if (!isTypingNow()) {
+    syncVenueUi();
+    setTodayDefaults();
+    render();
+  }
   cloudApplying = false;
   setSyncStatus(status);
   if (dirty) {
@@ -998,7 +1010,7 @@ function handleCloudMessage(text) {
   const remote = asJournal(text);
   if (!remote?.venues) return;
   lastRemote = remote;
-  if (cloudApplying) return;
+  if (cloudApplying || isTypingNow()) return;
   const merged = mergePacked(packedDb(), remote);
   if (packedVenuesJson(merged) === packedVenuesJson(packedDb())) {
     setSyncStatus("Связь есть · телефон и ноут");
@@ -1045,16 +1057,17 @@ function pickRicher(a, b) {
   return mergePacked(a, b);
 }
 
-function queueCloudPush() {
+function queueCloudPush(delay) {
   if (cloudApplying) return;
   window.clearTimeout(cloudTimer);
+  const wait = delay != null ? delay : (isTypingNow() ? 1200 : 50);
   cloudTimer = window.setTimeout(() => {
-    if (!cloudReady) {
-      queueCloudPush();
+    if (!cloudReady || isTypingNow()) {
+      queueCloudPush(isTypingNow() ? 1200 : 250);
       return;
     }
     pushCloud();
-  }, 50);
+  }, wait);
 }
 
 function flushCloud() {
@@ -2741,7 +2754,11 @@ function foldRevisionFamilies(rev) {
   let changed = false;
   rev.items.forEach((item) => {
     const canon = revisionBrandName(item.name);
-    const key = `${itemGroup(item)}:${revisionBrandKey(item.name)}`;
+    const key = revisionBrandKey(item.name);
+    if (!key) {
+      next.push(item);
+      return;
+    }
     const prev = index.get(key);
     if (!prev) {
       const row = { ...item, name: canon || item.name };
@@ -2751,6 +2768,7 @@ function foldRevisionFamilies(rev) {
       return;
     }
     prev.grams = Number(prev.grams || 0) + Number(item.grams || 0);
+    if (!prev.group && item.group) prev.group = item.group;
     changed = true;
   });
   if (changed) rev.items = next;
@@ -3852,13 +3870,21 @@ $("#revisionRows").addEventListener("input", (e) => {
 });
 
 $("#revisionRows").addEventListener("click", (e) => {
-  const del = e.target.dataset.delBrand;
-  if (del == null) return;
+  const del = e.target.closest("[data-del-brand]");
+  if (!del) return;
   const rev = shownRevision();
-  if (!rev) return;
-  rev.items.splice(Number(del), 1);
+  const item = rev?.items[Number(del.dataset.delBrand)];
+  if (!item) return;
+  if (!window.confirm(`Удалить «${item.name}» из ревизии? Граммы этой строки пропадут.`)) return;
+  rev.items.splice(Number(del.dataset.delBrand), 1);
   save();
   renderRevision();
+});
+
+$("#revisionRows").addEventListener("focusout", () => {
+  window.setTimeout(() => {
+    if (!isTypingNow()) queueCloudPush(50);
+  }, 0);
 });
 
 $("#coalsInput").addEventListener("input", (e) => {
@@ -3870,6 +3896,7 @@ $("#coalsInput").addEventListener("input", (e) => {
   const coalsWarn = $("#coalsWarn");
   if (coalsWarn) coalsWarn.hidden = Number(rev.coals || 0) > 0 || remainCoals(rev, rev.date) > 0;
 });
+$("#coalsInput").addEventListener("blur", () => queueCloudPush(50));
 
 $("#addBrandForm").addEventListener("submit", (e) => {
   e.preventDefault();
