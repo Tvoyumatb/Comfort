@@ -1,4 +1,4 @@
-const APP_VERSION = "126";
+const APP_VERSION = "127";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -52,14 +52,15 @@ const PREMIUM_BRANDS = [
 const CLASSIC_PACK_BRANDS = ["Banger", "Blackburn", "Bliss", "Chabacco"];
 
 const REVISION_BRAND_FAMILIES = [
-  { name: "Darkside", aliases: ["darkside", "sabotage", "xperience", "experience"] },
+  { name: "Darkside", aliases: ["darkside", "sabotage", "xperience", "xperince", "experience"] },
+  { name: "Северный", aliases: ["северный", "severniy", "severnyy", "seberniy", "severniyoven"] },
 ];
 
 const DEFAULT_BRANDS = [
   ...CLASSIC_PACK_BRANDS,
   "Overdose",
   "Sarma",
-  "Severniy/Oven",
+  "Северный",
   "Spectrum",
   "Nash",
   "Palitra",
@@ -2712,8 +2713,10 @@ function revisionBrandFamily(name) {
   const key = brandKey(name);
   if (!key) return null;
   return REVISION_BRAND_FAMILIES.find((family) => {
-    const names = [family.name, ...(family.aliases || [])];
-    return names.some((alias) => brandKey(alias) === key);
+    const aliases = [family.name, ...(family.aliases || [])]
+      .map((alias) => brandKey(alias))
+      .filter((alias) => alias.length >= 5);
+    return aliases.some((alias) => key === alias || key.includes(alias));
   }) || null;
 }
 
@@ -3157,7 +3160,9 @@ function renderRevision() {
     packInput.value = coalsPerPack();
   }
   const snap = rev.date;
-  if (ensureIncomeBrands(rev, snap)) save();
+  const addedIncome = ensureIncomeBrands(rev, snap);
+  const folded = foldRevisionFamilies(rev);
+  if (addedIncome || folded) save();
   const prev = prevMonthRevision(snap);
   fillRevisionTotals(rev, prev);
   renderRevisionIncome(snap);
