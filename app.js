@@ -1,4 +1,4 @@
-const APP_VERSION = "131";
+const APP_VERSION = "132";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -3606,7 +3606,10 @@ function ensureChecklist() {
 function renderChecklistTickets() {
   const list = ensureChecklist();
   const copies = Math.max(1, Math.min(80, Number(list.copies) || 60));
-  $("#checklistPrint").innerHTML = Array.from({ length: copies }, (_, i) => `
+  const cols = 6;
+  const rows = 10;
+  const perPage = cols * rows;
+  const tickets = Array.from({ length: copies }, (_, i) => `
     <article class="ticket">
       <div class="ticket-head">
         <span class="ticket-num">${i + 1}.</span>
@@ -3614,7 +3617,12 @@ function renderChecklistTickets() {
       </div>
       ${list.items.map((item) => `<p class="ticket-line"><span>${escapeHtml(item)}</span><span class="tick"></span></p>`).join("")}
     </article>
-  `).join("");
+  `);
+  const pages = [];
+  for (let i = 0; i < tickets.length; i += perPage) {
+    pages.push(`<section class="a4-sheet">${tickets.slice(i, i + perPage).join("")}</section>`);
+  }
+  $("#checklistPrint").innerHTML = pages.join("");
 }
 
 function renderChecklistEditor() {
@@ -4849,23 +4857,53 @@ window.visualViewport?.addEventListener("resize", () => {
   if (!$("#reportView")?.hidden) fitReportPaper();
 });
 
+function setPrintPage(size, margin) {
+  let style = document.getElementById("printPageStyle");
+  if (!style) {
+    style = document.createElement("style");
+    style.id = "printPageStyle";
+    document.head.appendChild(style);
+  }
+  style.textContent = `@page { size: ${size}; margin: ${margin}; }`;
+}
+
+function clearPrintPaperFit() {
+  const paper = $("#reportPaper");
+  if (!paper) return;
+  paper.style.transform = "none";
+  paper.style.width = "";
+  paper.style.minWidth = "";
+}
+
 $("#printBtn").addEventListener("click", () => {
   const tab = document.querySelector(".tab.is-active")?.dataset.tab;
   const onSheet = tab === "checklist";
+  const onRevision = tab === "revision" || (!$("#reportView")?.hidden && reportKind === "revision");
   const onTimesheet = tab === "shifts" || document.body.classList.contains("report-open");
   document.body.classList.toggle("print-checklist", onSheet);
-  if (!onSheet && (tab === "revision" || reportKind === "revision")) {
+  document.body.classList.remove("print-report");
+  if (onSheet) {
+    setPrintPage("A4 portrait", "0");
+    renderChecklistTickets();
+  } else if (onRevision) {
     openRevisionReport();
+    clearPrintPaperFit();
     document.body.classList.add("print-report");
-  } else if (onTimesheet && !onSheet) {
+    setPrintPage("A4 portrait", "8mm");
+  } else if (onTimesheet) {
     openReport();
+    clearPrintPaperFit();
     document.body.classList.add("print-report");
+    setPrintPage("A4 landscape", "8mm");
+  } else {
+    setPrintPage("A4 portrait", "8mm");
   }
-  window.print();
+  window.setTimeout(() => window.print(), 60);
 });
 
 window.addEventListener("afterprint", () => {
   document.body.classList.remove("print-checklist", "print-report");
+  if (!$("#reportView")?.hidden) fitReportPaper();
 });
 
 localStorage.setItem("journal-seen", APP_VERSION);

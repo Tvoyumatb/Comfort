@@ -2115,12 +2115,22 @@ body.report-open::before {
 }
 
 .a4-page {
-  background: #2a2a2a;
-  padding: 8px;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.a4-sheet {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 0;
-  margin-bottom: 16px;
+  width: 100%;
+  background: #2a2a2a;
+  padding: 8px;
+  box-sizing: border-box;
 }
 
 .ticket {
@@ -2188,8 +2198,14 @@ body.report-open::before {
 }
 
 @media (min-width: 760px) {
-  .a4-page {
+  .a4-sheet {
     grid-template-columns: repeat(6, 1fr);
+    grid-template-rows: repeat(10, 1fr);
+    max-width: 210mm;
+    aspect-ratio: 210 / 297;
+    padding: 0;
+    background: #fff;
+    outline: 1px solid #777;
   }
 }
 
@@ -2256,7 +2272,16 @@ body.report-open::before {
 
   @page {
     size: A4 portrait;
-    margin: 5mm;
+    margin: 0;
+  }
+
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    width: auto;
+    height: auto;
   }
 
   body.print-checklist {
@@ -2264,10 +2289,13 @@ body.report-open::before {
     max-width: none;
     margin: 0;
     padding: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   body.print-checklist main {
     padding: 0;
+    margin: 0;
   }
 
   body.print-checklist .panel {
@@ -2276,30 +2304,55 @@ body.report-open::before {
 
   body.print-checklist #checklist {
     display: block !important;
+    margin: 0;
+    padding: 0;
   }
 
   body.print-checklist .a4-page {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    grid-auto-rows: 1fr;
-    gap: 0;
-    height: 287mm;
+    display: block;
     margin: 0;
     padding: 0;
     background: #fff;
+    gap: 0;
+  }
+
+  body.print-checklist .a4-sheet {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    grid-template-rows: repeat(10, 1fr);
+    width: 210mm;
+    height: 297mm;
+    max-width: none;
+    aspect-ratio: auto;
+    margin: 0;
+    padding: 5mm;
+    box-sizing: border-box;
+    background: #fff;
+    outline: 0;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  body.print-checklist .a4-sheet:last-child {
+    page-break-after: auto;
+    break-after: auto;
   }
 
   body.print-checklist .ticket {
     min-height: 0;
     height: 100%;
-    border: 1.4pt solid #000 !important;
+    border: 1.2pt solid #000 !important;
     margin: 0;
     outline: 0;
     box-shadow: none !important;
-    font-size: 7.2pt;
+    font-size: 7pt;
     line-height: 1.12;
-    padding: 2.4mm 2.6mm 2.2mm;
+    padding: 1.8mm 2mm 1.6mm;
     overflow: hidden;
+    page-break-inside: avoid;
   }
 
   body.print-checklist .ticket-head {
@@ -2343,7 +2396,9 @@ body.report-open::before {
   }
 
   body.print-report .report-paper {
-    max-width: none;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
     height: auto;
     min-height: 0;
     padding: 0;
