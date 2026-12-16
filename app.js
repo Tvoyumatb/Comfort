@@ -264,6 +264,7 @@ function emptyState(venueId = "tangiers") {
     inventoryStock: defaultInventory(),
     coalStock: [],
     fines: [],
+    removedFines: {},
     hookahSales: [],
     gramsPerHookah: DEFAULT_GRAMS_PER_HOOKAH,
     coalsPerHookah: DEFAULT_COALS_PER_HOOKAH,
@@ -548,7 +549,8 @@ function normalizeVenue(data, venueId) {
     revisions: data.revisions || [],
     inventoryStock: data.inventoryStock?.length ? data.inventoryStock : base.inventoryStock,
     coalStock: Array.isArray(data.coalStock) ? data.coalStock : [],
-    fines: data.fines || [],
+    fines: withoutRemoved(data.fines || [], data.removedFines || {}),
+    removedFines: data.removedFines && typeof data.removedFines === "object" ? data.removedFines : {},
     hookahSales: data.hookahSales || [],
     gramsPerHookah: Number(data.gramsPerHookah) || DEFAULT_GRAMS_PER_HOOKAH,
     coalsPerHookah: Number(data.coalsPerHookah) || DEFAULT_COALS_PER_HOOKAH,
@@ -739,6 +741,21 @@ function mergeRemovedStaff(a = {}, b = {}) {
   return out;
 }
 
+function mergeRemovedIds(a = {}, b = {}) {
+  const out = { ...(a || {}) };
+  Object.entries(b || {}).forEach(([id, at]) => {
+    if (!id) return;
+    const next = Number(at) || 0;
+    if (!out[id] || next >= Number(out[id] || 0)) out[id] = next || Date.now();
+  });
+  return out;
+}
+
+function withoutRemoved(rows = [], removed = {}) {
+  if (!removed) return rows || [];
+  return (rows || []).filter((row) => row && !removed[row.id]);
+}
+
 function stampRemoved(emp, removed = {}) {
   const key = normalizeName(emp?.name);
   const gone = key && removed[key];
@@ -779,7 +796,11 @@ function mergeVenue(older, newer, removed = {}) {
     rateNames: { ...DEFAULT_RATE_NAMES, ...(older.rateNames || {}), ...(newer.rateNames || {}) },
     shiftNames: { ...DEFAULT_SHIFT_NAMES, ...(older.shiftNames || {}), ...(newer.shiftNames || {}) },
     tobacco: mergeRows(older.tobacco, newer.tobacco),
-    fines: mergeRows(older.fines, newer.fines),
+    removedFines: mergeRemovedIds(older.removedFines, newer.removedFines),
+    fines: withoutRemoved(
+      mergeRows(older.fines, newer.fines),
+      mergeRemovedIds(older.removedFines, newer.removedFines)
+    ),
     hookahSales: mergeRows(older.hookahSales, newer.hookahSales),
     revisions: mergeRowsBy(older.revisions, newer.revisions, (rev) => rev.month || rev.date || rev.id),
     inventoryStock: newer.inventoryStock?.length ? newer.inventoryStock : older.inventoryStock,
@@ -1925,7 +1946,7 @@ function renderPay() {
 function renderFines() {
   syncLoungeMonthUi();
   const rows = (state.fines || [])
-    .filter((f) => inLoungeMonth(f.date))
+    .filter((f) => !state.removedFines?.[f.id] && inLoungeMonth(f.date))
     .slice()
     .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   const empSelect = $("#fineEmpSelect");
@@ -4580,6 +4601,8 @@ document.addEventListener("click", (e) => {
   const fineId = e.target.dataset.delFine;
   if (fineId) {
     const gone = (state.fines || []).find((f) => f.id === fineId);
+    if (!state.removedFines || typeof state.removedFines !== "object") state.removedFines = {};
+    state.removedFines[fineId] = Date.now();
     state.fines = (state.fines || []).filter((f) => f.id !== fineId);
     if (gone?.what) {
       const item = ensureInventory().find((row) => row.name.toLowerCase() === gone.what.toLowerCase());
