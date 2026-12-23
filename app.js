@@ -1,4 +1,4 @@
-const APP_VERSION = "134";
+const APP_VERSION = "135";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -259,7 +259,9 @@ function emptyState(venueId = "tangiers") {
     rateNames: { ...DEFAULT_RATE_NAMES },
     shiftNames: { ...DEFAULT_SHIFT_NAMES },
     customShifts: [],
+    removedCustomShifts: {},
     tobacco: [],
+    removedTobacco: {},
     revisions: [],
     checklist: defaultChecklist(venueId),
     inventoryStock: defaultInventory(),
@@ -267,6 +269,8 @@ function emptyState(venueId = "tangiers") {
     fines: [],
     removedFines: {},
     hookahSales: [],
+    removedSales: {},
+    removedRevItems: {},
     gramsPerHookah: DEFAULT_GRAMS_PER_HOOKAH,
     coalsPerHookah: DEFAULT_COALS_PER_HOOKAH,
     coalsPerPack: DEFAULT_COALS_PER_PACK,
@@ -546,14 +550,18 @@ function normalizeVenue(data, venueId) {
     rates: { ...DEFAULT_RATES, ...(data.rates || {}) },
     rateNames: { ...DEFAULT_RATE_NAMES, ...(data.rateNames || {}) },
     shiftNames: { ...DEFAULT_SHIFT_NAMES, ...(data.shiftNames || {}) },
-    customShifts: mergeCustomShifts([], data.customShifts),
-    tobacco: data.tobacco || [],
-    revisions: data.revisions || [],
+    customShifts: withoutRemoved(mergeCustomShifts([], data.customShifts), data.removedCustomShifts),
+    removedCustomShifts: data.removedCustomShifts && typeof data.removedCustomShifts === "object" ? data.removedCustomShifts : {},
+    tobacco: withoutRemoved(data.tobacco || [], data.removedTobacco || {}),
+    removedTobacco: data.removedTobacco && typeof data.removedTobacco === "object" ? data.removedTobacco : {},
+    revisions: stripRemovedRevItems(data.revisions || [], data.removedRevItems || {}),
     inventoryStock: data.inventoryStock?.length ? data.inventoryStock : base.inventoryStock,
     coalStock: Array.isArray(data.coalStock) ? data.coalStock : [],
     fines: withoutRemoved(data.fines || [], data.removedFines || {}),
     removedFines: data.removedFines && typeof data.removedFines === "object" ? data.removedFines : {},
-    hookahSales: data.hookahSales || [],
+    hookahSales: withoutRemoved(data.hookahSales || [], data.removedSales || {}),
+    removedSales: data.removedSales && typeof data.removedSales === "object" ? data.removedSales : {},
+    removedRevItems: data.removedRevItems && typeof data.removedRevItems === "object" ? data.removedRevItems : {},
     gramsPerHookah: Number(data.gramsPerHookah) || DEFAULT_GRAMS_PER_HOOKAH,
     coalsPerHookah: Number(data.coalsPerHookah) || DEFAULT_COALS_PER_HOOKAH,
     coalsPerPack: Number(data.coalsPerPack) || DEFAULT_COALS_PER_PACK,
@@ -758,6 +766,22 @@ function withoutRemoved(rows = [], removed = {}) {
   return (rows || []).filter((row) => row && !removed[row.id]);
 }
 
+function revItemGoneKey(rev, item) {
+  if (!rev || !item) return "";
+  const month = rev.month || monthKey(parseISODate(rev.date));
+  const name = item.name || "";
+  const group = item.group || brandGroup(name);
+  return `${month}|${group}|${revisionBrandKey(name)}`;
+}
+
+function stripRemovedRevItems(revisions = [], removed = {}) {
+  if (!removed || !Object.keys(removed).length) return revisions || [];
+  return (revisions || []).map((rev) => ({
+    ...rev,
+    items: (rev.items || []).filter((item) => !removed[revItemGoneKey(rev, item)]),
+  }));
+}
+
 function stampRemoved(emp, removed = {}) {
   const key = normalizeName(emp?.name);
   const gone = key && removed[key];
@@ -781,7 +805,7 @@ function mergeEmployees(older = [], newer = [], removed = {}) {
     if (row.id && !prev.id) prev.id = row.id;
     if (row.leftOn && (!prev.leftOn || row.leftOn < prev.leftOn)) prev.leftOn = row.leftOn;
   });
-  return [...byName.values()];
+  return [...byName.values()].map((emp) => stampRemoved(emp, removed));
 }
 
 function mergeCustomShifts(older = [], newer = []) {
@@ -811,15 +835,31 @@ function mergeVenue(older, newer, removed = {}) {
     rates: { ...DEFAULT_RATES, ...(older.rates || {}), ...(newer.rates || {}) },
     rateNames: { ...DEFAULT_RATE_NAMES, ...(older.rateNames || {}), ...(newer.rateNames || {}) },
     shiftNames: { ...DEFAULT_SHIFT_NAMES, ...(older.shiftNames || {}), ...(newer.shiftNames || {}) },
-    customShifts: mergeCustomShifts(older.customShifts, newer.customShifts),
-    tobacco: mergeRows(older.tobacco, newer.tobacco),
+    removedCustomShifts: mergeRemovedIds(older.removedCustomShifts, newer.removedCustomShifts),
+    customShifts: withoutRemoved(
+      mergeCustomShifts(older.customShifts, newer.customShifts),
+      mergeRemovedIds(older.removedCustomShifts, newer.removedCustomShifts)
+    ),
+    removedTobacco: mergeRemovedIds(older.removedTobacco, newer.removedTobacco),
+    tobacco: withoutRemoved(
+      mergeRows(older.tobacco, newer.tobacco),
+      mergeRemovedIds(older.removedTobacco, newer.removedTobacco)
+    ),
     removedFines: mergeRemovedIds(older.removedFines, newer.removedFines),
     fines: withoutRemoved(
       mergeRows(older.fines, newer.fines),
       mergeRemovedIds(older.removedFines, newer.removedFines)
     ),
-    hookahSales: mergeRows(older.hookahSales, newer.hookahSales),
-    revisions: mergeRowsBy(older.revisions, newer.revisions, (rev) => rev.month || rev.date || rev.id),
+    removedSales: mergeRemovedIds(older.removedSales, newer.removedSales),
+    hookahSales: withoutRemoved(
+      mergeRows(older.hookahSales, newer.hookahSales),
+      mergeRemovedIds(older.removedSales, newer.removedSales)
+    ),
+    removedRevItems: mergeRemovedIds(older.removedRevItems, newer.removedRevItems),
+    revisions: stripRemovedRevItems(
+      mergeRowsBy(older.revisions, newer.revisions, (rev) => rev.month || rev.date || rev.id),
+      mergeRemovedIds(older.removedRevItems, newer.removedRevItems)
+    ),
     inventoryStock: newer.inventoryStock?.length ? newer.inventoryStock : older.inventoryStock,
     coalStock: newer.coalStock?.length ? newer.coalStock : older.coalStock,
     checklist: newer.checklist || older.checklist,
@@ -1265,7 +1305,7 @@ function rateTitle(venue, key) {
 }
 
 function customShiftsOf(venue) {
-  return mergeCustomShifts([], venue?.customShifts);
+  return withoutRemoved(mergeCustomShifts([], venue?.customShifts), venue?.removedCustomShifts);
 }
 
 function customShiftById(venue, id) {
@@ -1895,12 +1935,18 @@ function saveRatesModal() {
     const value = input.value.trim();
     venue.shiftNames[input.dataset.shiftName] = value || DEFAULT_SHIFT_NAMES[input.dataset.shiftName];
   });
-  venue.customShifts = $$("#ratesModal [data-custom-row]").map((row) => ({
+  const nextShifts = $$("#ratesModal [data-custom-row]").map((row) => ({
     id: row.dataset.customRow,
     cell: (row.querySelector("[data-custom-cell]")?.value || "").trim() || "Смена",
     title: (row.querySelector("[data-custom-title]")?.value || "").trim(),
     rate: Number(row.querySelector("[data-custom-rate]")?.value || 0),
   }));
+  const keep = new Set(nextShifts.map((row) => row.id));
+  if (!venue.removedCustomShifts) venue.removedCustomShifts = {};
+  customShiftsOf(venue).forEach((row) => {
+    if (row.id && !keep.has(row.id)) venue.removedCustomShifts[row.id] = Date.now();
+  });
+  venue.customShifts = nextShifts;
   save();
   closeRatesModal();
   renderShifts();
@@ -1929,11 +1975,24 @@ function periodAfterLeave(emp) {
   return days.length > 0 && toISODate(days[0]) > emp.leftOn;
 }
 
+function staffLeftOn(emp) {
+  const gone = db.removedStaff?.[normalizeName(emp?.name)];
+  return emp?.leftOn || gone?.leftOn || "";
+}
+
+function staffHiddenInPeriod(emp) {
+  const left = staffLeftOn(emp);
+  if (!left) return false;
+  const days = periodDays();
+  if (!days.length) return true;
+  return toISODate(days[days.length - 1]) >= left;
+}
+
 function visibleEmployeesIn(venue) {
   return sharedEmployees().filter((emp) => {
     if (isPlaceholderEmployee(emp)) return false;
-    if (!emp.leftOn) return true;
-    if (periodAfterLeave(emp)) return false;
+    if (staffHiddenInPeriod(emp)) return false;
+    if (!staffLeftOn(emp)) return true;
     return empHasPeriodWorkIn(venue, emp);
   });
 }
@@ -1941,8 +2000,8 @@ function visibleEmployeesIn(venue) {
 function visibleEmployeesAll() {
   return sharedEmployees().filter((emp) => {
     if (isPlaceholderEmployee(emp)) return false;
-    if (!emp.leftOn) return true;
-    if (periodAfterLeave(emp)) return false;
+    if (staffHiddenInPeriod(emp)) return false;
+    if (!staffLeftOn(emp)) return true;
     return venueIds().some((id) => empHasPeriodWorkIn(venueState(id), emp));
   });
 }
@@ -2897,6 +2956,7 @@ function ensureIncomeBrands(rev, fromDate) {
     const groupId = rowGroup(row);
     const exists = rev.items.some((item) => itemGroup(item) === groupId && stockNamesMatch(item.name, name));
     if (exists) return;
+    if (state.removedRevItems?.[revItemGoneKey(rev, { name, group: groupId })]) return;
     rev.items.push({ name, group: groupId, grams: 0 });
     added = true;
   });
@@ -3272,7 +3332,10 @@ function renderRevision() {
   const snap = rev.date;
   const addedIncome = ensureIncomeBrands(rev, snap);
   const folded = foldRevisionFamilies(rev);
-  if (addedIncome || folded) save();
+  const gone = state.removedRevItems || {};
+  const beforeLen = (rev.items || []).length;
+  rev.items = (rev.items || []).filter((item) => !gone[revItemGoneKey(rev, item)]);
+  if (addedIncome || folded || rev.items.length !== beforeLen) save();
   const prev = prevMonthRevision(snap);
   fillRevisionTotals(rev, prev);
   renderRevisionIncome(snap);
@@ -3964,6 +4027,8 @@ $("#revisionRows").addEventListener("click", (e) => {
   const item = rev?.items[Number(del.dataset.delBrand)];
   if (!item) return;
   if (!window.confirm(`Удалить «${item.name}» из ревизии? Граммы этой строки пропадут.`)) return;
+  if (!state.removedRevItems || typeof state.removedRevItems !== "object") state.removedRevItems = {};
+  state.removedRevItems[revItemGoneKey(rev, item)] = Date.now();
   rev.items.splice(Number(del.dataset.delBrand), 1);
   save();
   renderRevision();
@@ -3995,6 +4060,7 @@ $("#addBrandForm").addEventListener("submit", (e) => {
   if (!rev) return;
   const group = REVISION_GROUPS.some((item) => item.id === data.group) ? data.group : brandGroup(name);
   if (!rev.items.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
+    if (state.removedRevItems) delete state.removedRevItems[revItemGoneKey(rev, { name, group })];
     rev.items.push({ name, grams: 0, group });
     save();
     renderRevision();
@@ -4683,12 +4749,16 @@ $("#tobaccoForm").addEventListener("submit", (e) => {
 document.addEventListener("click", (e) => {
   const saleId = e.target.dataset.delSale;
   if (saleId) {
+    if (!state.removedSales || typeof state.removedSales !== "object") state.removedSales = {};
+    state.removedSales[saleId] = Date.now();
     state.hookahSales = (state.hookahSales || []).filter((sale) => sale.id !== saleId);
     save();
     renderRevision();
   }
   const tobaccoId = e.target.dataset.delTobacco;
   if (tobaccoId) {
+    if (!state.removedTobacco || typeof state.removedTobacco !== "object") state.removedTobacco = {};
+    state.removedTobacco[tobaccoId] = Date.now();
     state.tobacco = state.tobacco.filter((t) => t.id !== tobaccoId);
     save();
     renderTobacco();
