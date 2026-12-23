@@ -1061,9 +1061,9 @@ input[type="number"] {
 }
 
 .rates-save {
-  min-width: 108px;
+  min-width: 100px;
   padding: 12px 14px;
-  border-radius: 16px;
+  border-radius: 14px;
   border: 0;
   background: var(--accent);
   color: #1a1510;
@@ -1080,7 +1080,7 @@ body[data-venue="shishka"] .rates-save {
   width: 100%;
   text-align: left;
   padding: 12px 14px;
-  border-radius: 16px;
+  border-radius: 14px;
   border: 1px solid var(--line);
   background: var(--card);
   color: var(--text);
@@ -1090,25 +1090,48 @@ body[data-venue="shishka"] .rates-save {
 
 .rates-open strong {
   display: block;
-  font-size: 15px;
+  margin-bottom: 8px;
+  font-size: 14px;
 }
 
-.rates-open span {
-  display: block;
-  margin-top: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.35;
-  font-weight: 600;
+.rate-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-body[data-venue="tangiers"] .rates-open {
-  border-color: #ff6b35;
+.rate-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
-body[data-venue="shishka"] .rates-open {
-  border-color: #7ab8ff;
+.rate-chip em {
+  font-style: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
+.rate-chip b {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.rate-chip.morning { background: #fff38a; color: #111; }
+.rate-chip.evening-wd { background: #c00000; color: #fff; }
+.rate-chip.evening-we { background: #0070c0; color: #fff; }
+.rate-chip.intern { background: #c65911; color: #fff; }
+.rate-chip.custom-0 { background: #7d5fff; color: #fff; }
+.rate-chip.custom-1 { background: #2ecc71; color: #143; }
+.rate-chip.custom-2 { background: #ff8c42; color: #111; }
+.rate-chip.custom-3 { background: #1abc9c; color: #102; }
 
 .rates-modal {
   place-items: center;
@@ -1116,20 +1139,36 @@ body[data-venue="shishka"] .rates-open {
 }
 
 .rates-card {
-  max-height: min(88vh, 720px);
+  width: min(100%, 560px);
+  max-height: min(90vh, 760px);
   overflow: auto;
 }
 
 .rates-card h2 {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   font-size: 18px;
+}
+
+.rates-card .hint {
+  margin: 0 0 14px;
+  padding: 0;
+  font-size: 13px;
+}
+
+.rates-h {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .rates-shorts,
 .rates-fields {
   display: grid;
   gap: 8px;
-  margin: 0 0 12px;
+  margin: 0 0 16px;
 }
 
 .rates-shorts {
@@ -1151,33 +1190,49 @@ body[data-venue="shishka"] .rates-open {
   margin: 0;
   padding: 8px 10px;
   font-size: 14px;
+  background: #fff;
+  color: #111;
 }
 
 .rate-edit {
   display: grid;
-  grid-template-columns: 1.4fr 0.8fr;
+  grid-template-columns: 1.5fr 110px;
   gap: 8px;
-  padding: 10px;
+  padding: 8px 10px 8px 12px;
   border-radius: 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 88%, #fff);
+  border-left-width: 5px;
 }
 
-.rate-edit.morning { background: #fff200; color: #111; }
-.rate-edit.evening-wd { background: #c00000; color: #fff; }
-.rate-edit.evening-we { background: #0070c0; color: #fff; }
-.rate-edit.intern { background: #c65911; color: #fff; }
+.rate-edit.morning { border-left-color: #e4c200; }
+.rate-edit.evening-wd { border-left-color: #c00000; }
+.rate-edit.evening-we { border-left-color: #0070c0; }
+.rate-edit.intern { border-left-color: #c65911; }
 
 .rate-edit.custom-rate {
-  grid-template-columns: 0.8fr 1.1fr 0.8fr 40px;
+  grid-template-columns: 0.8fr 1.1fr 100px 36px;
   align-items: end;
-  background: #5b4d86;
-  color: #fff;
+  border-left-color: #7d5fff;
 }
 
-.rate-edit.custom-rate label { color: rgba(255, 255, 255, 0.86); }
-
-#ratesAdd {
+.rates-add {
   width: 100%;
-  margin: 0 0 12px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--line);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rates-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
 
 .cell.custom-0 { background: #7d5fff; color: #fff; }
@@ -1185,34 +1240,22 @@ body[data-venue="shishka"] .rates-open {
 .cell.custom-2 { background: #ff8c42; color: #111; }
 .cell.custom-3 { background: #1abc9c; color: #102; }
 
-.rate-edit.morning label,
-.rate-edit.intern label { color: #333; }
-.rate-edit.evening-wd label,
-.rate-edit.evening-we label { color: rgba(255, 255, 255, 0.86); }
-
-.rate-edit input {
-  background: rgba(255, 255, 255, 0.88);
-  color: #111;
-  border-color: rgba(0, 0, 0, 0.12);
-}
-
-@media (max-width: 520px) {
+@media (max-width: 560px) {
   .rates-shorts {
     grid-template-columns: 1fr;
   }
 
-  .rate-edit {
+  .rate-edit,
+  .rate-edit.custom-rate {
     grid-template-columns: 1fr;
   }
 
-  .rate-edit.custom-rate {
-    grid-template-columns: 1fr 40px;
+  .rate-edit.custom-rate .danger.compact {
+    width: 100%;
   }
 
-  .rate-edit.custom-rate .danger.compact {
-    grid-row: 1 / span 3;
-    align-self: stretch;
-    height: auto;
+  .rates-row {
+    grid-template-columns: 1fr;
   }
 }
 

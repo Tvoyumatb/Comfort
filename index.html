@@ -23,7 +23,7 @@
   </style>
   <script>
     (function () {
-      var BUILD = "133";
+      var BUILD = "134";
       var params = new URLSearchParams(location.search);
       window.forceJournalReload = function () {
         params.set("n", Date.now());
@@ -379,12 +379,16 @@
 
   <div id="ratesModal" class="modal rates-modal no-print" hidden>
     <div class="modal-card rates-card">
-      <h2>Ставки · <span id="ratesVenueName">—</span></h2>
-      <p class="hint">Как смена пишется в табеле и сколько за неё платить. Свою смену можно добавить с временем и ставкой.</p>
+      <h2>Ставки смен · <span id="ratesVenueName">—</span></h2>
+      <p class="hint">Короткое имя в клетке, полное название, время и сумма за смену.</p>
+      <h3 class="rates-h">В клетке табеля</h3>
       <div class="rates-shorts" id="ratesShorts"></div>
+      <h3 class="rates-h">Оплата</h3>
       <div class="rates-fields" id="ratesFields"></div>
-      <button type="button" class="ghost" id="ratesAdd">Добавить смену</button>
-      <div class="row">
+      <h3 class="rates-h">Свои смены</h3>
+      <div class="rates-fields" id="ratesCustom"></div>
+      <button type="button" class="rates-add" id="ratesAdd">+ Добавить смену</button>
+      <div class="rates-actions">
         <button type="button" class="ghost" id="ratesCancel">Закрыть</button>
         <button type="button" class="primary" id="ratesSave">Сохранить</button>
       </div>

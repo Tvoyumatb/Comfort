@@ -1,4 +1,4 @@
-const APP_VERSION = "133";
+const APP_VERSION = "134";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -1798,15 +1798,21 @@ function renderPeriod() {
     : `${venueName()} · ${MONTHS_RU[viewMonth.getMonth()]} ${viewMonth.getFullYear()}`;
 }
 
+function rateChipHtml(cls, title, sum) {
+  return `<span class="rate-chip ${cls}"><em>${escapeHtml(title)}</em><b>${formatSum(sum)}</b></span>`;
+}
+
 function ratesHtml(venue) {
   const rates = venueRates(venue);
-  const extra = customShiftsOf(venue).map((row) => `${customRateTitle(row)} ${formatSum(row.rate)}`);
-  const line = [...RATE_FIELDS.map((row) => `${rateTitle(venue, row.key)} ${formatSum(rates[row.key])}`), ...extra].join(" · ");
+  const chips = [
+    ...RATE_FIELDS.map((row) => rateChipHtml(row.cls, rateTitle(venue, row.key), rates[row.key])),
+    ...customShiftsOf(venue).map((row, i) => rateChipHtml(`custom-${i % 4}`, customRateTitle(row), row.rate)),
+  ].join("");
   return `
     <div class="rates-row">
       <button type="button" class="rates-open" data-open-rates>
         <strong>Ставки смен</strong>
-        <span>${escapeHtml(line)}</span>
+        <span class="rate-chips">${chips}</span>
       </button>
       <button type="button" class="rates-save" data-save-journal>Сохранить</button>
     </div>
@@ -1822,7 +1828,7 @@ function fillRatesModal() {
   const shorts = $("#ratesShorts");
   if (shorts) {
     shorts.innerHTML = Object.keys(DEFAULT_SHIFT_NAMES).map((key) => `
-      <label>В клетке · ${escapeHtml(SHIFT_LABEL[key] || key)}
+      <label>${escapeHtml(SHIFT_LABEL[key] || key)}
         <input type="text" data-shift-name="${key}" value="${escapeHtml(shiftNames[key] || "")}" maxlength="16">
       </label>
     `).join("");
@@ -1838,8 +1844,10 @@ function fillRatesModal() {
           <input type="number" min="0" step="1000" data-rate="${row.key}" value="${rates[row.key]}">
         </label>
       </div>
-    `).join("") + customShiftsOf(venue).map(customRateRowHtml).join("");
+    `).join("");
   }
+  const custom = $("#ratesCustom");
+  if (custom) custom.innerHTML = customShiftsOf(venue).map(customRateRowHtml).join("");
 }
 
 function customRateRowHtml(shift) {
@@ -3835,18 +3843,15 @@ $("#timesheetVenues")?.addEventListener("click", (e) => {
 $("#ratesCancel")?.addEventListener("click", closeRatesModal);
 $("#ratesSave")?.addEventListener("click", saveRatesModal);
 $("#ratesAdd")?.addEventListener("click", () => {
-  const list = $("#ratesFields");
+  const list = $("#ratesCustom") || $("#ratesFields");
   if (!list) return;
   list.insertAdjacentHTML("beforeend", customRateRowHtml({ id: uid(), cell: "Смена", title: "", rate: 0 }));
   list.querySelector("[data-custom-row]:last-child [data-custom-cell]")?.focus();
 });
-$("#ratesFields")?.addEventListener("click", (e) => {
-  const del = e.target.closest("[data-del-custom]");
-  if (!del) return;
-  del.closest("[data-custom-row]")?.remove();
-});
 $("#ratesModal")?.addEventListener("click", (e) => {
   if (e.target.id === "ratesModal") closeRatesModal();
+  const del = e.target.closest("[data-del-custom]");
+  if (del) del.closest("[data-custom-row]")?.remove();
 });
 
 $("#fineForm").addEventListener("submit", (e) => {
