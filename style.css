@@ -1166,6 +1166,25 @@ body[data-venue="shishka"] .rates-open {
 .rate-edit.evening-we { background: #0070c0; color: #fff; }
 .rate-edit.intern { background: #c65911; color: #fff; }
 
+.rate-edit.custom-rate {
+  grid-template-columns: 0.8fr 1.1fr 0.8fr 40px;
+  align-items: end;
+  background: #5b4d86;
+  color: #fff;
+}
+
+.rate-edit.custom-rate label { color: rgba(255, 255, 255, 0.86); }
+
+#ratesAdd {
+  width: 100%;
+  margin: 0 0 12px;
+}
+
+.cell.custom-0 { background: #7d5fff; color: #fff; }
+.cell.custom-1 { background: #2ecc71; color: #143; }
+.cell.custom-2 { background: #ff8c42; color: #111; }
+.cell.custom-3 { background: #1abc9c; color: #102; }
+
 .rate-edit.morning label,
 .rate-edit.intern label { color: #333; }
 .rate-edit.evening-wd label,
@@ -1184,6 +1203,16 @@ body[data-venue="shishka"] .rates-open {
 
   .rate-edit {
     grid-template-columns: 1fr;
+  }
+
+  .rate-edit.custom-rate {
+    grid-template-columns: 1fr 40px;
+  }
+
+  .rate-edit.custom-rate .danger.compact {
+    grid-row: 1 / span 3;
+    align-self: stretch;
+    height: auto;
   }
 }
 

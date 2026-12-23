@@ -1,4 +1,4 @@
-const APP_VERSION = "132";
+const APP_VERSION = "133";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -258,6 +258,7 @@ function emptyState(venueId = "tangiers") {
     rates: { ...DEFAULT_RATES },
     rateNames: { ...DEFAULT_RATE_NAMES },
     shiftNames: { ...DEFAULT_SHIFT_NAMES },
+    customShifts: [],
     tobacco: [],
     revisions: [],
     checklist: defaultChecklist(venueId),
@@ -545,6 +546,7 @@ function normalizeVenue(data, venueId) {
     rates: { ...DEFAULT_RATES, ...(data.rates || {}) },
     rateNames: { ...DEFAULT_RATE_NAMES, ...(data.rateNames || {}) },
     shiftNames: { ...DEFAULT_SHIFT_NAMES, ...(data.shiftNames || {}) },
+    customShifts: mergeCustomShifts([], data.customShifts),
     tobacco: data.tobacco || [],
     revisions: data.revisions || [],
     inventoryStock: data.inventoryStock?.length ? data.inventoryStock : base.inventoryStock,
@@ -782,6 +784,20 @@ function mergeEmployees(older = [], newer = [], removed = {}) {
   return [...byName.values()];
 }
 
+function mergeCustomShifts(older = [], newer = []) {
+  const map = new Map();
+  [...(older || []), ...(newer || [])].forEach((row) => {
+    if (!row?.id) return;
+    map.set(String(row.id), {
+      id: String(row.id),
+      cell: String(row.cell || row.title || "Смена").trim() || "Смена",
+      title: String(row.title || "").trim(),
+      rate: Number(row.rate || 0),
+    });
+  });
+  return [...map.values()];
+}
+
 function mergeVenue(older, newer, removed = {}) {
   if (!older) return newer;
   if (!newer) return older;
@@ -795,6 +811,7 @@ function mergeVenue(older, newer, removed = {}) {
     rates: { ...DEFAULT_RATES, ...(older.rates || {}), ...(newer.rates || {}) },
     rateNames: { ...DEFAULT_RATE_NAMES, ...(older.rateNames || {}), ...(newer.rateNames || {}) },
     shiftNames: { ...DEFAULT_SHIFT_NAMES, ...(older.shiftNames || {}), ...(newer.shiftNames || {}) },
+    customShifts: mergeCustomShifts(older.customShifts, newer.customShifts),
     tobacco: mergeRows(older.tobacco, newer.tobacco),
     removedFines: mergeRemovedIds(older.removedFines, newer.removedFines),
     fines: withoutRemoved(
@@ -1247,9 +1264,32 @@ function rateTitle(venue, key) {
   return String(venue?.rateNames?.[key] || DEFAULT_RATE_NAMES[key] || key);
 }
 
+function customShiftsOf(venue) {
+  return mergeCustomShifts([], venue?.customShifts);
+}
+
+function customShiftById(venue, id) {
+  return customShiftsOf(venue).find((row) => row.id === id) || null;
+}
+
+function shiftOrderFor(venue) {
+  return ["", "morning", "evening", "intern", ...customShiftsOf(venue).map((row) => row.id)];
+}
+
+function customRateTitle(shift) {
+  if (!shift) return "Смена";
+  const time = String(shift.title || "").trim();
+  const cell = String(shift.cell || "").trim();
+  if (cell && time) return `${cell} ${time}`;
+  return time || cell || "Смена";
+}
+
 function shiftTitle(venueId, type) {
   if (!type) return "/";
-  const names = venueState(venueId).shiftNames || DEFAULT_SHIFT_NAMES;
+  const venue = venueState(venueId);
+  const custom = customShiftById(venue, type);
+  if (custom) return custom.cell || custom.title || "Смена";
+  const names = venue.shiftNames || DEFAULT_SHIFT_NAMES;
   return names[type] || SHIFT_LABEL[type] || type;
 }
 
@@ -1279,7 +1319,7 @@ function cellContentHtml(venueId, empId, date, showOther = true) {
 function cellClassName(venueId, empId, date, showOther = true) {
   const iso = toISODate(date);
   const type = shiftOn(venueId, empId, iso);
-  if (type) return `cell ${shiftClass(type, date)}`;
+  if (type) return `cell ${shiftClass(type, date, venueId)}`;
   if (showOther) {
     const away = elsewhereMark(venueId, empId, iso);
     if (away) return `cell elsewhere venue-${away.other}`;
@@ -1485,12 +1525,15 @@ function keepShift(pick) {
   return isShiftTombstone(pick) ? pick : null;
 }
 
-function shiftClass(type, date) {
+function shiftClass(type, date, venueId = db.current) {
   const kind = shiftType(type);
   if (kind === "morning") return "morning";
   if (kind === "intern") return "intern";
   if (kind === "evening") return isWeekend(date) ? "evening-we" : "evening-wd";
-  return "";
+  const customs = customShiftsOf(venueState(venueId));
+  const index = customs.findIndex((row) => row.id === kind);
+  if (index >= 0) return `custom-${index % 4}`;
+  return kind ? "custom-0" : "";
 }
 
 function formatSum(n) {
@@ -1708,14 +1751,15 @@ function extrasFor(empId) {
 
 function countShiftsIn(venue, empId) {
   const counts = { morning: 0, eveningWeekday: 0, eveningWeekend: 0, intern: 0 };
+  customShiftsOf(venue).forEach((row) => { counts[row.id] = 0; });
   periodDays().forEach((date) => {
     const type = shiftValue(venue.schedule?.[toISODate(date)]?.[empId]);
     if (type === "morning") counts.morning += 1;
-    if (type === "intern") counts.intern += 1;
-    if (type === "evening") {
+    else if (type === "intern") counts.intern += 1;
+    else if (type === "evening") {
       if (isWeekend(date)) counts.eveningWeekend += 1;
       else counts.eveningWeekday += 1;
-    }
+    } else if (type && counts[type] != null) counts[type] += 1;
   });
   return counts;
 }
@@ -1728,11 +1772,13 @@ function payoutIn(venue, empId) {
   const c = countShiftsIn(venue, empId);
   const extra = extrasForVenue(venue, empId);
   const rates = venueRates(venue);
+  const extrasPay = customShiftsOf(venue).reduce((sum, row) => sum + (c[row.id] || 0) * Number(row.rate || 0), 0);
   return (
     c.morning * rates.morning +
     c.eveningWeekday * rates.eveningWeekday +
     c.eveningWeekend * rates.eveningWeekend +
-    c.intern * rates.intern -
+    c.intern * rates.intern +
+    extrasPay -
     Number(extra.fines || 0) -
     damageTotalIn(venue, empId)
   );
@@ -1754,7 +1800,8 @@ function renderPeriod() {
 
 function ratesHtml(venue) {
   const rates = venueRates(venue);
-  const line = RATE_FIELDS.map((row) => `${rateTitle(venue, row.key)} ${formatSum(rates[row.key])}`).join(" · ");
+  const extra = customShiftsOf(venue).map((row) => `${customRateTitle(row)} ${formatSum(row.rate)}`);
+  const line = [...RATE_FIELDS.map((row) => `${rateTitle(venue, row.key)} ${formatSum(rates[row.key])}`), ...extra].join(" · ");
   return `
     <div class="rates-row">
       <button type="button" class="rates-open" data-open-rates>
@@ -1791,8 +1838,26 @@ function fillRatesModal() {
           <input type="number" min="0" step="1000" data-rate="${row.key}" value="${rates[row.key]}">
         </label>
       </div>
-    `).join("");
+    `).join("") + customShiftsOf(venue).map(customRateRowHtml).join("");
   }
+}
+
+function customRateRowHtml(shift) {
+  const row = shift || { id: uid(), cell: "Смена", title: "", rate: 0 };
+  return `
+    <div class="rate-edit custom-rate" data-custom-row="${escapeHtml(row.id)}">
+      <label>В клетке
+        <input type="text" data-custom-cell value="${escapeHtml(row.cell || "Смена")}" maxlength="16" placeholder="День">
+      </label>
+      <label>Время
+        <input type="text" data-custom-title value="${escapeHtml(row.title || "")}" maxlength="32" placeholder="с 14:00">
+      </label>
+      <label>Ставка
+        <input type="number" min="0" step="1000" data-custom-rate value="${Number(row.rate || 0)}">
+      </label>
+      <button type="button" class="danger compact" data-del-custom aria-label="Удалить">×</button>
+    </div>
+  `;
 }
 
 function openRatesModal() {
@@ -1822,6 +1887,12 @@ function saveRatesModal() {
     const value = input.value.trim();
     venue.shiftNames[input.dataset.shiftName] = value || DEFAULT_SHIFT_NAMES[input.dataset.shiftName];
   });
+  venue.customShifts = $$("#ratesModal [data-custom-row]").map((row) => ({
+    id: row.dataset.customRow,
+    cell: (row.querySelector("[data-custom-cell]")?.value || "").trim() || "Смена",
+    title: (row.querySelector("[data-custom-title]")?.value || "").trim(),
+    rate: Number(row.querySelector("[data-custom-rate]")?.value || 0),
+  }));
   save();
   closeRatesModal();
   renderShifts();
@@ -1901,6 +1972,7 @@ function rosterHtml(venueId) {
 }
 
 function payHtml(venue, venueId) {
+  const extraShifts = customShiftsOf(venue);
   const rows = visibleEmployeesAll().map((emp) => {
     const c = countShiftsIn(venue, emp.id);
     const extra = extrasForVenue(venue, emp.id);
@@ -1911,6 +1983,7 @@ function payHtml(venue, venueId) {
         <td>${c.eveningWeekday}</td>
         <td>${c.eveningWeekend}</td>
         <td>${c.intern}</td>
+        ${extraShifts.map((row) => `<td>${c[row.id] || 0}</td>`).join("")}
         <td>${formatSum(Number(extra.fines || 0) + damageTotalIn(venue, emp.id))}</td>
         <td class="sum" data-pay-sum="${emp.id}" data-venue="${venueId}">${formatSum(payoutIn(venue, emp.id))}</td>
       </tr>
@@ -1925,6 +1998,7 @@ function payHtml(venue, venueId) {
           <th>${escapeHtml(rateTitle(venue, "eveningWeekday"))}</th>
           <th>${escapeHtml(rateTitle(venue, "eveningWeekend"))}</th>
           <th>${escapeHtml(rateTitle(venue, "intern"))}</th>
+          ${extraShifts.map((row) => `<th>${escapeHtml(customRateTitle(row))}</th>`).join("")}
           <th>Порча / штраф</th>
           <th>К выплате</th>
         </tr>
@@ -2017,6 +2091,7 @@ function timesheetReportHtml(venueId) {
     ]),
   ].join("");
 
+  const extraShifts = customShiftsOf(venue);
   const payRows = people.map((emp) => {
     const c = countShiftsIn(venue, emp.id);
     const extra = extrasForVenue(venue, emp.id);
@@ -2027,6 +2102,7 @@ function timesheetReportHtml(venueId) {
         <td>${c.eveningWeekday}</td>
         <td>${c.eveningWeekend}</td>
         <td>${c.intern}</td>
+        ${extraShifts.map((row) => `<td>${c[row.id] || 0}</td>`).join("")}
         <td>${formatSum(Number(extra.fines || 0) + damageTotalIn(venue, emp.id))}</td>
       </tr>
     `;
@@ -2090,7 +2166,7 @@ function timesheetReportHtml(venueId) {
         ${escapeHtml(rateTitle(venue, "morning"))} ${formatSum(rates.morning)} ·
         ${escapeHtml(rateTitle(venue, "eveningWeekday"))} ${formatSum(rates.eveningWeekday)} ·
         ${escapeHtml(rateTitle(venue, "eveningWeekend"))} ${formatSum(rates.eveningWeekend)} ·
-        ${escapeHtml(rateTitle(venue, "intern"))} ${formatSum(rates.intern)}
+        ${escapeHtml(rateTitle(venue, "intern"))} ${formatSum(rates.intern)}${extraShifts.map((row) => ` · ${escapeHtml(customRateTitle(row))} ${formatSum(row.rate)}`).join("")}
       </p>
     </header>
     <div class="excel-card report-roster">
@@ -2107,6 +2183,7 @@ function timesheetReportHtml(venueId) {
             <th>${escapeHtml(rateTitle(venue, "eveningWeekday"))}</th>
             <th>${escapeHtml(rateTitle(venue, "eveningWeekend"))}</th>
             <th>${escapeHtml(rateTitle(venue, "intern"))}</th>
+            ${extraShifts.map((row) => `<th>${escapeHtml(customRateTitle(row))}</th>`).join("")}
             <th>Порча / штраф</th>
           </tr>
         </thead>
@@ -2115,6 +2192,7 @@ function timesheetReportHtml(venueId) {
           <tr>
             <th class="name">Итого</th>
             <td></td><td></td><td></td><td></td>
+            ${extraShifts.map(() => "<td></td>").join("")}
             <td class="sum">${formatSum(lateTotal + damageSum)}</td>
           </tr>
         </tbody>
@@ -2278,7 +2356,9 @@ function cycleCell(btn) {
   if (!venue.schedule) venue.schedule = {};
   if (!venue.schedule[iso]) venue.schedule[iso] = {};
   const current = shiftValue(venue.schedule[iso][empId]);
-  const next = SHIFT_ORDER[(Math.max(0, SHIFT_ORDER.indexOf(current)) + 1) % SHIFT_ORDER.length];
+  const order = shiftOrderFor(venue);
+  const index = order.indexOf(current);
+  const next = order[index < 0 ? 0 : (index + 1) % order.length];
   const now = Date.now();
   if (next) {
     venue.schedule[iso][empId] = shiftEntry(next, now);
@@ -3754,6 +3834,17 @@ $("#timesheetVenues")?.addEventListener("click", (e) => {
 
 $("#ratesCancel")?.addEventListener("click", closeRatesModal);
 $("#ratesSave")?.addEventListener("click", saveRatesModal);
+$("#ratesAdd")?.addEventListener("click", () => {
+  const list = $("#ratesFields");
+  if (!list) return;
+  list.insertAdjacentHTML("beforeend", customRateRowHtml({ id: uid(), cell: "Смена", title: "", rate: 0 }));
+  list.querySelector("[data-custom-row]:last-child [data-custom-cell]")?.focus();
+});
+$("#ratesFields")?.addEventListener("click", (e) => {
+  const del = e.target.closest("[data-del-custom]");
+  if (!del) return;
+  del.closest("[data-custom-row]")?.remove();
+});
 $("#ratesModal")?.addEventListener("click", (e) => {
   if (e.target.id === "ratesModal") closeRatesModal();
 });
