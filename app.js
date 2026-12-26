@@ -1,4 +1,4 @@
-const APP_VERSION = "139";
+const APP_VERSION = "140";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -3433,8 +3433,10 @@ function renderRevision() {
       const list = rows.map(({ item, index }) => `
           <div class="sheet-row rev-item group-${group.id}">
             <button type="button" class="rev-del" data-del-brand="${index}" aria-label="Удалить ${escapeHtml(item.name)}">×</button>
-            <span>${escapeHtml(item.name)}</span>
-            <input type="number" min="0" step="1" inputmode="numeric" enterkeyhint="next" value="${item.grams || 0}" data-grams="${index}" data-rev-name="${escapeHtml(item.name)}">
+            <span>${escapeHtml(cleanBrandName(item.name) || item.name)}</span>
+            <input type="number" min="0" step="1" inputmode="decimal" enterkeyhint="next" placeholder="кор" value="${boxesForItem(item)}" data-grams="${index}" data-rev-boxes="${index}" data-rev-name="${escapeHtml(item.name)}">
+            ${revPackSelectHtml(item, index)}
+            <strong class="rev-grams">${formatGrams(item.grams || 0)} г</strong>
           </div>
         `).join("");
       return `
@@ -3450,7 +3452,13 @@ function renderRevision() {
       if (el) {
         el.value = keepVal;
         const item = rev.items[Number(el.dataset.grams)];
-        if (item) item.grams = Number(keepVal || 0);
+        const row = el.closest(".rev-item");
+        const pack = row?.querySelector("[data-rev-pack]")?.value;
+        if (item) {
+          applyItemBoxes(item, keepVal, pack);
+          const grams = row?.querySelector(".rev-grams");
+          if (grams) grams.textContent = `${formatGrams(item.grams)} г`;
+        }
         el.focus();
       }
     }
@@ -3475,8 +3483,14 @@ function revisionGramFields() {
 function commitRevisionField(input) {
   const rev = shownRevision();
   const index = input?.dataset?.grams;
-  if (rev && index != null && rev.items[Number(index)]) {
-    rev.items[Number(index)].grams = Number(input.value || 0);
+  const item = rev && index != null ? rev.items[Number(index)] : null;
+  if (item) {
+    const row = input.closest(".rev-item");
+    const boxes = row?.querySelector("[data-rev-boxes]")?.value ?? input.value;
+    const pack = row?.querySelector("[data-rev-pack]")?.value;
+    applyItemBoxes(item, boxes, pack);
+    const grams = row?.querySelector(".rev-grams");
+    if (grams) grams.textContent = `${formatGrams(item.grams)} г`;
   }
   save();
   flushCloud();
@@ -3554,6 +3568,51 @@ function tobaccoPackSizes(name) {
   return tobaccoPackEntry(name)?.packs?.slice() || [100, 125, 200, 250];
 }
 
+function packSizeFromName(name) {
+  const hit = String(name || "").match(/(\d+)\s*g$/i);
+  return hit ? Number(hit[1]) : 0;
+}
+
+function packSizeForItem(item) {
+  const sizes = tobaccoPackSizes(cleanBrandName(item?.name)).map(Number);
+  const stored = Number(item?.packSize || 0);
+  if (stored && sizes.includes(stored)) return stored;
+  const named = packSizeFromName(item?.name);
+  if (named && (sizes.includes(named) || !sizes.length)) return named;
+  return sizes.slice().sort((a, b) => b - a)[0] || 250;
+}
+
+function boxesForItem(item) {
+  if (item?.boxes != null && item.boxes !== "") return Number(item.boxes);
+  const size = packSizeForItem(item);
+  const grams = Number(item?.grams || 0);
+  if (!size || !grams) return "";
+  const boxes = grams / size;
+  return Number.isInteger(boxes) ? boxes : Math.round(boxes * 100) / 100;
+}
+
+function applyItemBoxes(item, boxes, packSize) {
+  const size = Number(packSize) || packSizeForItem(item);
+  const count = Number(boxes || 0);
+  item.packSize = size;
+  item.boxes = count;
+  item.grams = Math.round(count * size);
+  return item.grams;
+}
+
+function revPackSelectHtml(item, index) {
+  const sizes = tobaccoPackSizes(cleanBrandName(item.name)).slice().sort((a, b) => b - a);
+  const current = packSizeForItem(item);
+  if (sizes.length <= 1) {
+    return `<em class="rev-pack">× ${current} г</em>`;
+  }
+  return `
+    <select class="rev-pack-select" data-rev-pack="${index}" aria-label="Вес коробки">
+      ${sizes.map((size) => `<option value="${size}" ${Number(size) === Number(current) ? "selected" : ""}>${size} г</option>`).join("")}
+    </select>
+  `;
+}
+
 function cleanBrandName(name) {
   return String(name || "").replace(/\s+\d+\s*g$/i, "").trim();
 }
@@ -3615,21 +3674,27 @@ function fillPackBoxFields() {
   }
   box.dataset.brand = normalizeName(brand);
   const sizes = tobaccoPackSizes(brand).slice().sort((a, b) => b - a);
-  box.innerHTML = `
-    <div class="pack-chips">
-      ${sizes.map((size) => `
-        <label class="pack-chip">
-          <span>${size} г</span>
-          <input type="number" min="0" step="1" value="" placeholder="0" inputmode="numeric" data-pack-boxes="${size}">
+  if (sizes.length === 1) {
+    box.innerHTML = `
+      <div class="pack-count-row">
+        <label>Коробок
+          <input type="number" min="0" step="1" value="" placeholder="0" inputmode="numeric" data-pack-boxes="${sizes[0]}">
         </label>
-      `).join("")}
-      <label class="pack-chip pack-chip-extra">
-        <span>своя</span>
-        <input type="number" min="1" step="1" placeholder="г" inputmode="numeric" data-pack-custom-size>
-        <input type="number" min="0" step="1" placeholder="кор" inputmode="numeric" data-pack-custom-count>
-      </label>
-    </div>
-  `;
+        <p class="pack-auto-weight">коробка ${sizes[0]} г · граммы сам</p>
+      </div>
+    `;
+  } else {
+    box.innerHTML = `
+      <div class="pack-chips">
+        ${sizes.map((size) => `
+          <label class="pack-chip">
+            <span>кор. ${size} г</span>
+            <input type="number" min="0" step="1" value="" placeholder="0" inputmode="numeric" data-pack-boxes="${size}">
+          </label>
+        `).join("")}
+      </div>
+    `;
+  }
   updatePackPreview();
 }
 
@@ -4173,11 +4238,17 @@ $("#revisionDate").addEventListener("change", () => {
 });
 
 $("#revisionRows").addEventListener("input", (e) => {
-  const index = e.target.dataset.grams;
+  const index = e.target.dataset.grams ?? e.target.dataset.revBoxes ?? e.target.dataset.revPack;
   if (index == null) return;
   const rev = shownRevision();
-  if (!rev?.items[Number(index)]) return;
-  rev.items[Number(index)].grams = Number(e.target.value || 0);
+  const item = rev?.items[Number(index)];
+  if (!item) return;
+  const row = e.target.closest(".rev-item");
+  const boxes = row?.querySelector("[data-rev-boxes]")?.value ?? "";
+  const pack = row?.querySelector("[data-rev-pack]")?.value;
+  applyItemBoxes(item, boxes, pack);
+  const grams = row?.querySelector(".rev-grams");
+  if (grams) grams.textContent = `${formatGrams(item.grams)} г`;
   save();
   fillRevisionTotals(rev, prevMonthRevision(rev.date));
 });

@@ -23,7 +23,7 @@
   </style>
   <script>
     (function () {
-      var BUILD = "139";
+      var BUILD = "140";
       var params = new URLSearchParams(location.search);
       window.forceJournalReload = function () {
         params.set("n", Date.now());
@@ -154,7 +154,7 @@
           <button type="button" class="ghost compact" id="revEditBtn">Удалить марку</button>
           <button type="button" class="primary compact" id="revSaveBtn">Запомнить</button>
         </div>
-        <p class="hint rev-enter-hint">Enter — строка записана, курсор на следующую марку. «Запомнить» — когда всё внёс.</p>
+        <p class="hint rev-enter-hint">Пиши коробки — вес пачки сам. Enter сохраняет строку и к следующей марке.</p>
         <div id="revisionIncomeBox" class="rev-income"></div>
         <div id="revisionRows" class="rev-rows"></div>
         <div class="sheet-caption">2. Остаток углей</div>
@@ -242,7 +242,7 @@
           </span>
         </label>
         <div id="packTobaccoWrap" class="pack-tobacco">
-          <p class="hint">Число коробок у нужной фасовки. Граммы посчитает сам.</p>
+          <p class="hint">Пиши сколько коробок. Вес коробки сам, общий грамм тоже.</p>
           <label>Марка
             <input type="text" name="packBrand" id="packBrandSelect" list="packBrandList" placeholder="Начни писать марку" autocomplete="off">
             <datalist id="packBrandList"></datalist>
