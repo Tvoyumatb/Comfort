@@ -1,4 +1,4 @@
-const APP_VERSION = "136";
+const APP_VERSION = "137";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -1777,8 +1777,28 @@ function incomingQtyFor(name, kind = "inventory") {
 
 function fineQtyFor(name) {
   return (state.fines || [])
-    .filter((f) => f.what.toLowerCase() === name.toLowerCase())
+    .filter((f) => f.kind !== "fine"
+      && String(f.what || "").toLowerCase() === String(name || "").toLowerCase())
     .reduce((sum, f) => sum + Number(f.qty || 0), 0);
+}
+
+function isMoneyFine(row) {
+  return row?.kind === "fine";
+}
+
+function syncFineKindUi() {
+  const kind = $("#fineKindSelect")?.value === "fine" ? "fine" : "damage";
+  const qtyField = $("#fineQtyField");
+  const title = $("#fineWhatTitle");
+  const input = $("#fineWhatInput");
+  if (qtyField) qtyField.hidden = kind === "fine";
+  if (title) title.textContent = kind === "fine" ? "Причина" : "Что";
+  if (input) {
+    input.placeholder = kind === "fine" ? "Опоздание, форма или другая причина" : "Чаша, колба";
+    input.required = true;
+    if (kind === "fine") input.removeAttribute("list");
+    else input.setAttribute("list", "fineWhatList");
+  }
 }
 
 function finesForEmpIn(venue, empId) {
@@ -2108,20 +2128,24 @@ function renderFines() {
       .join("");
   }
   fillDatalist("#fineWhatList", ensureInventory().map((item) => item.name));
+  syncFineKindUi();
   const list = $("#fineList");
   if (!list) return;
 
   if (!rows.length) {
-    list.innerHTML = `<p class="empty">В этом месяце порчи нет</p>`;
+    list.innerHTML = `<p class="empty">В этом месяце порчи и штрафов нет</p>`;
     return;
   }
   list.innerHTML = rows.map((f) => {
     const emp = employeeById(f.empId);
+    const title = isMoneyFine(f) ? "Штраф" : escapeHtml(f.what);
+    const reason = isMoneyFine(f) && f.what ? ` · ${escapeHtml(f.what)}` : "";
+    const qty = isMoneyFine(f) ? "" : ` · ${f.qty} шт`;
     return `
       <div class="hall-event">
         <div>
-          <strong>${f.kind === "fine" ? "Штраф" : escapeHtml(f.what)}</strong>
-          <span>${escapeHtml(emp?.name || "Сотрудник")} · ${parseISODate(f.date).toLocaleDateString("ru-RU")}${f.kind === "fine" ? "" : ` · ${f.qty} шт`} · ${formatSum(f.sum)}</span>
+          <strong>${title}${reason}</strong>
+          <span>${escapeHtml(emp?.name || "Сотрудник")} · ${parseISODate(f.date).toLocaleDateString("ru-RU")}${qty} · ${formatSum(f.sum)}</span>
         </div>
         <button type="button" class="text-del" data-del-fine="${f.id}" aria-label="Удалить">×</button>
       </div>
@@ -2186,23 +2210,48 @@ function timesheetReportHtml(venueId) {
     `;
   }).join("");
 
-  const lateFines = people
+  const moneyFines = (venue.fines || [])
+    .filter((f) => isMoneyFine(f) && inCurrentPeriod(f.date))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const extraFineRows = people
     .map((emp) => ({ name: emp.name, sum: Number(extrasForVenue(venue, emp.id).fines || 0) }))
     .filter((row) => row.sum > 0);
   const damages = (venue.fines || [])
-    .filter((f) => inCurrentPeriod(f.date))
+    .filter((f) => !isMoneyFine(f) && inCurrentPeriod(f.date))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
-  const lateTotal = lateFines.reduce((sum, row) => sum + row.sum, 0);
+  const lateTotal = moneyFines.reduce((sum, f) => sum + Number(f.sum || 0), 0)
+    + extraFineRows.reduce((sum, row) => sum + row.sum, 0);
   const damageSum = damages.reduce((sum, f) => sum + Number(f.sum || 0), 0);
   const rates = venueRates(venue);
-  const lateTable = lateFines.length
+  const lateTable = (moneyFines.length || extraFineRows.length)
     ? `<section class="report-fines">
         <h2>Штрафы</h2>
         <table class="pay report-table">
-          <thead><tr><th class="name">Сотрудник</th><th>Штраф</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Дата</th>
+              <th class="name">Сотрудник</th>
+              <th class="name">Причина</th>
+              <th>Сумма</th>
+            </tr>
+          </thead>
           <tbody>
-            ${lateFines.map((row) => `<tr><th class="name">${escapeHtml(row.name)}</th><td class="sum">${formatSum(row.sum)}</td></tr>`).join("")}
-            <tr><th class="name">Итого</th><td class="sum">${formatSum(lateTotal)}</td></tr>
+            ${moneyFines.map((f) => {
+              const emp = employeeById(f.empId);
+              return `<tr>
+                <td>${parseISODate(f.date).toLocaleDateString("ru-RU")}</td>
+                <th class="name">${escapeHtml(emp?.name || "Сотрудник")}</th>
+                <th class="name">${escapeHtml(f.what || "Штраф")}</th>
+                <td class="sum">${formatSum(f.sum)}</td>
+              </tr>`;
+            }).join("")}
+            ${extraFineRows.map((row) => `<tr>
+              <td></td>
+              <th class="name">${escapeHtml(row.name)}</th>
+              <th class="name">Штраф</th>
+              <td class="sum">${formatSum(row.sum)}</td>
+            </tr>`).join("")}
+            <tr><th colspan="3" class="name">Итого</th><td class="sum">${formatSum(lateTotal)}</td></tr>
           </tbody>
         </table>
       </section>`
@@ -3933,11 +3982,13 @@ $("#ratesModal")?.addEventListener("click", (e) => {
   if (del) del.closest("[data-custom-row]")?.remove();
 });
 
+$("#fineKindSelect")?.addEventListener("change", syncFineKindUi);
+
 $("#fineForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target));
   const kind = data.kind === "fine" ? "fine" : "damage";
-  const what = (data.what || "").trim() || (kind === "fine" ? "Штраф" : "");
+  const what = (data.what || "").trim();
   if (!what) return;
   const date = clampDateToMonth(data.date, toISODate(viewLoungeMonth));
   if (!Array.isArray(state.fines)) state.fines = [];
@@ -3947,13 +3998,15 @@ $("#fineForm").addEventListener("submit", (e) => {
     date,
     kind,
     what,
-    qty: Number(data.qty || (kind === "fine" ? 0 : 1)),
+    qty: kind === "fine" ? 0 : Number(data.qty || 1),
     sum: Number(data.sum || 0),
   });
   extrasFor(data.empId).damage = 0;
   save();
   e.target.reset();
+  if ($("#fineKindSelect")) $("#fineKindSelect").value = kind;
   setTodayDefaults();
+  syncFineKindUi();
   renderShifts();
   renderLounge();
 });
@@ -4786,7 +4839,7 @@ document.addEventListener("click", (e) => {
     if (!state.removedFines || typeof state.removedFines !== "object") state.removedFines = {};
     state.removedFines[fineId] = Date.now();
     state.fines = (state.fines || []).filter((f) => f.id !== fineId);
-    if (gone?.what) {
+    if (gone?.what && gone.kind !== "fine") {
       const item = ensureInventory().find((row) => row.name.toLowerCase() === gone.what.toLowerCase());
       if (item) {
         item.needBuy = Math.max(0, itemNeedBuy(item) - Number(gone.qty || 1));
@@ -5142,5 +5195,6 @@ document.addEventListener("dblclick", (event) => event.preventDefault());
 syncVenueUi();
 syncReportBtn();
 setTodayDefaults();
+syncFineKindUi();
 render();
 bootCloud();

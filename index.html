@@ -23,7 +23,7 @@
   </style>
   <script>
     (function () {
-      var BUILD = "136";
+      var BUILD = "137";
       var params = new URLSearchParams(location.search);
       window.forceJournalReload = function () {
         params.set("n", Date.now());
@@ -317,7 +317,7 @@
         <button type="button" class="icon-btn" id="prevLoungeMonth" aria-label="Предыдущий месяц">‹</button>
         <div class="period-label">
           <strong id="loungeMonthLabel">—</strong>
-          <span>Порча этого месяца. В следующем месяце список новый.</span>
+          <span>Порча и штрафы этого месяца. В следующем месяце список новый.</span>
         </div>
         <button type="button" class="icon-btn" id="nextLoungeMonth" aria-label="Следующий месяц">›</button>
       </div>
@@ -336,8 +336,8 @@
           </label>
         </div>
         <div class="row">
-          <label>Что
-            <input type="text" name="what" list="fineWhatList" placeholder="Чаша, колба или за что штраф">
+          <label id="fineWhatLabel"><span id="fineWhatTitle">Что</span>
+            <input type="text" name="what" id="fineWhatInput" list="fineWhatList" placeholder="Чаша, колба">
           </label>
         </div>
         <datalist id="fineWhatList"></datalist>
@@ -347,7 +347,7 @@
               <input type="date" name="date" required>
             </span>
           </label>
-          <label>Шт
+          <label id="fineQtyField">Шт
             <input type="number" name="qty" min="0" step="1" value="1">
           </label>
           <label>Сумма

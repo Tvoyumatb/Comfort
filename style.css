@@ -2000,6 +2000,7 @@ body.report-open::before {
 .hall-event strong {
   display: block;
   font-size: 15px;
+  overflow-wrap: anywhere;
 }
 
 .hall-event span {
@@ -2008,6 +2009,7 @@ body.report-open::before {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .hall-group {
