@@ -1,4 +1,4 @@
-const APP_VERSION = "142";
+const APP_VERSION = "143";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -3545,9 +3545,23 @@ function tobaccoPackSizes(name) {
   return tobaccoPackEntry(name)?.packs?.slice() || [100, 125, 200, 250];
 }
 
+const BOX_TARE_G = 38;
+
 function packSizeFromName(name) {
   const hit = String(name || "").match(/(\d+)\s*g$/i);
   return hit ? Number(hit[1]) : 0;
+}
+
+function netTobaccoInPack(packSize) {
+  return Math.max(0, Number(packSize || 0) - BOX_TARE_G);
+}
+
+function netTobaccoGrams(boxes, packSize) {
+  return Math.round(Number(boxes || 0) * netTobaccoInPack(packSize));
+}
+
+function boxTareGrams(boxes) {
+  return Math.round(Number(boxes || 0) * BOX_TARE_G);
 }
 
 function packSizeForItem(item) {
@@ -3564,7 +3578,10 @@ function boxesForItem(item) {
   const size = packSizeForItem(item);
   const grams = Number(item?.grams || 0);
   if (!size || !grams) return "";
-  const boxes = grams / size;
+  const net = netTobaccoInPack(size);
+  if (net > 0 && grams % net === 0) return grams / net;
+  if (grams % size === 0) return grams / size;
+  const boxes = grams / net;
   return Number.isInteger(boxes) ? boxes : Math.round(boxes * 100) / 100;
 }
 
@@ -3573,7 +3590,8 @@ function applyItemBoxes(item, boxes, packSize) {
   const count = Number(boxes || 0);
   item.packSize = size;
   item.boxes = count;
-  item.grams = Math.round(count * size);
+  item.tare = boxTareGrams(count);
+  item.grams = netTobaccoGrams(count, size);
   return item.grams;
 }
 
@@ -3581,11 +3599,11 @@ function revPackSelectHtml(item, index) {
   const sizes = tobaccoPackSizes(cleanBrandName(item.name)).slice().sort((a, b) => b - a);
   const current = packSizeForItem(item);
   if (sizes.length <= 1) {
-    return `<em class="rev-pack">× ${current} г</em>`;
+    return `<em class="rev-pack">× ${netTobaccoInPack(current)} г</em>`;
   }
   return `
-    <select class="rev-pack-select" data-rev-pack="${index}" aria-label="Вес коробки">
-      ${sizes.map((size) => `<option value="${size}" ${Number(size) === Number(current) ? "selected" : ""}>${size} г</option>`).join("")}
+    <select class="rev-pack-select" data-rev-pack="${index}" aria-label="Фасовка">
+      ${sizes.map((size) => `<option value="${size}" ${Number(size) === Number(current) ? "selected" : ""}>${size}→${netTobaccoInPack(size)} г</option>`).join("")}
     </select>
   `;
 }
