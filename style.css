@@ -1186,6 +1186,19 @@ input[type="number"] {
   background: color-mix(in srgb, #c4a574 8%, var(--card));
 }
 
+.rev-income-total {
+  min-height: 40px;
+}
+
+.rev-income-total span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rev-income-total strong {
+  font-size: 14px;
+}
+
 .rev-income .sheet-caption {
   background: transparent;
 }

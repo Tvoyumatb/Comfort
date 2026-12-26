@@ -1,4 +1,4 @@
-const APP_VERSION = "140";
+const APP_VERSION = "141";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -3090,36 +3090,23 @@ function tobaccoIncomeTotal(fromDate) {
 function renderRevisionIncome(fromDate) {
   const box = $("#revisionIncomeBox");
   if (!box) return;
-  const tobacco = (state.tobacco || [])
-    .filter((row) => (row.kind || "tobacco") === "tobacco" && inRevisionWindow(row.date, fromDate))
-    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  const coals = (state.tobacco || [])
-    .filter((row) => row.kind === "coal" && inRevisionWindow(row.date, fromDate))
-    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  if (!tobacco.length && !coals.length) {
-    box.innerHTML = `<p class="rev-note">Прихода ${incomeRangeLabel(fromDate)} нет. Если табак приходил в эти дни — добавь его во вкладке Приход.</p>`;
-    return;
-  }
-  const tList = tobacco.map((row) => `
-    <div class="sheet-row">
-      <span>${parseISODate(row.date).toLocaleDateString("ru-RU")} · ${escapeHtml(groupTitle(rowGroup(row)))} · ${escapeHtml(row.product)}</span>
-      <strong>+${formatGrams(row.qty)} г</strong>
-    </div>
-  `).join("");
-  const cList = coals.map((row) => `
-    <div class="sheet-row">
-      <span>${parseISODate(row.date).toLocaleDateString("ru-RU")} · уголь · ${escapeHtml(row.product)}</span>
-      <strong>+${formatGrams(row.qty)} шт</strong>
-    </div>
-  `).join("");
   const tSum = tobaccoIncomeTotal(fromDate);
   const cSum = incomeCoals(fromDate);
+  if (!tSum && !cSum) {
+    box.innerHTML = "";
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  const parts = [
+    tSum ? `табак +${formatGrams(tSum)} г` : "",
+    cSum ? `уголь +${formatGrams(cSum)} шт` : "",
+  ].filter(Boolean);
   box.innerHTML = `
-    <div class="sheet-caption">Приход ${incomeRangeLabel(fromDate)}</div>
-    ${tList}
-    ${tSum ? `<div class="sheet-row total"><span>Табак пришло</span><strong>+${formatGrams(tSum)} г</strong></div>` : ""}
-    ${cList}
-    ${cSum ? `<div class="sheet-row total"><span>Уголь пришло</span><strong>+${formatGrams(cSum)} шт</strong></div>` : ""}
+    <div class="sheet-row rev-income-total">
+      <span>Приход ${incomeRangeLabel(fromDate)}</span>
+      <strong>${parts.join(" · ")}</strong>
+    </div>
   `;
 }
 
@@ -3428,8 +3415,6 @@ function renderRevision() {
         .filter(({ item }) => itemGroup(item) === group.id)
         .sort((a, b) => a.item.name.localeCompare(b.item.name, "ru", { sensitivity: "base", numeric: true }));
       if (!rows.length) return "";
-      const income = incomeGramsForGroup(group.id, snap);
-      const used = usedGramsForGroup(rev, group.id, snap);
       const list = rows.map(({ item, index }) => `
           <div class="sheet-row rev-item group-${group.id}">
             <button type="button" class="rev-del" data-del-brand="${index}" aria-label="Удалить ${escapeHtml(item.name)}">×</button>
@@ -3441,7 +3426,7 @@ function renderRevision() {
         `).join("");
       return `
         <section class="rev-block group-${group.id}">
-          <h3>${escapeHtml(group.title)} <small>${income ? `приход +${formatGrams(income)} г` : "прихода нет"} · ушло ${formatGrams(used)} г</small></h3>
+          <h3>${escapeHtml(group.title)}</h3>
           ${list}
         </section>
       `;
