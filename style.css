@@ -867,48 +867,82 @@ input[type="number"] {
   overflow: visible;
 }
 
+.rev-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 12px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+  border-bottom: 1px solid var(--line);
+}
+
+.rev-legend b {
+  color: var(--text);
+  font-weight: 700;
+}
+
 .rev-item-head,
 .sheet-row.rev-item {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 52px 68px 52px 64px;
+  grid-template-columns: 32px minmax(0, 1fr) 58px 72px 58px 72px;
   grid-template-areas: "del name boxes pack tare grams";
+  align-items: end;
   min-height: 44px;
-  padding: 2px 10px 2px 12px;
+  padding: 8px 10px 8px 12px;
   gap: 6px;
 }
 
-.sheet-row.rev-item > :nth-child(1) { grid-area: del; }
-.sheet-row.rev-item > :nth-child(2) { grid-area: name; min-width: 0; }
-.sheet-row.rev-item > :nth-child(3) { grid-area: boxes; }
-.sheet-row.rev-item > :nth-child(4) { grid-area: pack; }
-.sheet-row.rev-item > :nth-child(5) { grid-area: tare; }
-.sheet-row.rev-item > :nth-child(6) { grid-area: grams; }
+.rev-del { grid-area: del; align-self: center; }
+.rev-name { grid-area: name; min-width: 0; align-self: center; overflow-wrap: anywhere; }
+.rev-field-boxes { grid-area: boxes; }
+.rev-field-pack { grid-area: pack; }
+.rev-field-tare { grid-area: tare; }
+.rev-field-net { grid-area: grams; }
 
 .rev-item-head {
-  display: grid;
-  align-items: end;
   min-height: 28px;
-  padding-top: 8px;
+  padding-top: 10px;
+  padding-bottom: 4px;
   color: var(--muted);
   font-size: 11px;
   font-weight: 700;
 }
 
 .rev-item-head span:nth-child(n+3) {
-  text-align: right;
+  text-align: center;
 }
 
-.rev-item [data-rev-tare] {
-  margin: 4px 0;
+.rev-field {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  min-width: 0;
+}
+
+.rev-field em {
+  color: var(--muted);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  text-align: center;
+}
+
+.rev-item [data-rev-tare],
+.rev-item [data-rev-boxes] {
+  margin: 0;
   padding: 8px 4px;
-  text-align: right;
+  text-align: center;
   font-size: 14px;
 }
 
 .rev-item .rev-pack,
 .rev-item .rev-pack-select {
   margin: 0;
-  color: var(--muted);
+  color: var(--text);
   font-size: 12px;
   font-style: normal;
   white-space: nowrap;
@@ -917,14 +951,22 @@ input[type="number"] {
 .rev-item .rev-pack-select {
   width: 100%;
   min-width: 0;
-  max-width: 68px;
-  padding: 6px 2px;
+  max-width: none;
+  padding: 7px 2px;
   font-size: 12px;
 }
 
 .sheet-row.rev-item input {
   width: 100%;
   min-width: 0;
+}
+
+.rev-field-net .rev-grams {
+  display: block;
+  padding: 8px 2px 0;
+  min-width: 0;
+  text-align: right;
+  font-size: 13px;
 }
 
 @media (max-width: 560px) {
@@ -940,6 +982,10 @@ input[type="number"] {
     min-height: 0;
     padding: 8px 10px;
     gap: 6px 8px;
+  }
+
+  .rev-field-net .rev-grams {
+    padding-top: 14px;
   }
 }
 

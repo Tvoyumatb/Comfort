@@ -1,4 +1,4 @@
-const APP_VERSION = "147";
+const APP_VERSION = "148";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -3418,13 +3418,19 @@ function renderRevision() {
   if (rowsBox) {
     rowsBox.classList.toggle("is-editing", revEditing);
     rowsBox.innerHTML = `
+      <div class="rev-legend">
+        <span><b>кор</b> сколько коробок</span>
+        <span><b>фас.</b> граммы на пачке</span>
+        <span><b>тара</b> вес пустой коробки</span>
+        <span><b>чисто</b> табак без коробки</span>
+      </div>
       <div class="rev-item-head">
         <span></span>
         <span>Марка</span>
-        <span>кор</span>
-        <span>фас.</span>
-        <span>тара</span>
-        <span>табак</span>
+        <span title="Сколько целых коробок на снятии">кор</span>
+        <span title="Вес, который написан на пачке">фас.</span>
+        <span title="Сколько весит одна пустая коробка">тара</span>
+        <span title="Чистый табак: коробки × (фасовка − тара)">чисто</span>
       </div>
     ` + groups
     .map((group) => {
@@ -3436,11 +3442,23 @@ function renderRevision() {
       const list = rows.map(({ item, index }) => `
           <div class="sheet-row rev-item group-${group.id}">
             <button type="button" class="rev-del" data-del-brand="${index}" aria-label="Удалить ${escapeHtml(item.name)}">×</button>
-            <span>${escapeHtml(cleanBrandName(item.name) || item.name)}</span>
-            <input type="number" min="0" step="1" inputmode="decimal" enterkeyhint="next" placeholder="0" value="${boxesForItem(item) || 0}" data-grams="${index}" data-rev-boxes="${index}" data-rev-name="${escapeHtml(item.name)}">
-            ${revPackSelectHtml(item, index)}
-            <input type="number" min="0" step="1" inputmode="decimal" enterkeyhint="next" placeholder="0" value="${Number(tareForItem(item) || 0)}" data-rev-tare="${index}" data-rev-name="${escapeHtml(item.name)}" aria-label="Тара одной коробки">
-            <strong class="rev-grams">${formatGrams(item.grams || 0)} г</strong>
+            <span class="rev-name">${escapeHtml(cleanBrandName(item.name) || item.name)}</span>
+            <label class="rev-field rev-field-boxes" title="Сколько целых коробок этой марки на снятии">
+              <em>кор</em>
+              <input type="number" min="0" step="1" inputmode="decimal" enterkeyhint="next" placeholder="0" value="${boxesForItem(item) || 0}" data-grams="${index}" data-rev-boxes="${index}" data-rev-name="${escapeHtml(item.name)}" aria-label="Коробки">
+            </label>
+            <label class="rev-field rev-field-pack" title="Вес, который написан на пачке, например 200 г">
+              <em>фас.</em>
+              ${revPackSelectHtml(item, index)}
+            </label>
+            <label class="rev-field rev-field-tare" title="Вес одной пустой коробки. 10 коробок × 38 г = 380 г тары">
+              <em>тара</em>
+              <input type="number" min="0" step="1" inputmode="decimal" enterkeyhint="next" placeholder="0" value="${Number(tareForItem(item) || 0)}" data-rev-tare="${index}" data-rev-name="${escapeHtml(item.name)}" aria-label="Тара одной коробки">
+            </label>
+            <div class="rev-field rev-field-net" title="Чистый табак без коробки: коробки × (фасовка − тара)">
+              <em>чисто</em>
+              <strong class="rev-grams">${formatGrams(item.grams || 0)} г</strong>
+            </div>
           </div>
         `).join("");
       return `
