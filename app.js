@@ -1,4 +1,4 @@
-const APP_VERSION = "143";
+const APP_VERSION = "144";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -272,6 +272,7 @@ function emptyState(venueId = "tangiers") {
     hookahSales: [],
     removedSales: {},
     removedRevItems: {},
+    boxTareByBrand: {},
     gramsPerHookah: DEFAULT_GRAMS_PER_HOOKAH,
     coalsPerHookah: DEFAULT_COALS_PER_HOOKAH,
     coalsPerPack: DEFAULT_COALS_PER_PACK,
@@ -563,6 +564,7 @@ function normalizeVenue(data, venueId) {
     hookahSales: withoutRemoved(data.hookahSales || [], data.removedSales || {}),
     removedSales: data.removedSales && typeof data.removedSales === "object" ? data.removedSales : {},
     removedRevItems: data.removedRevItems && typeof data.removedRevItems === "object" ? data.removedRevItems : {},
+    boxTareByBrand: data.boxTareByBrand && typeof data.boxTareByBrand === "object" ? data.boxTareByBrand : {},
     gramsPerHookah: Number(data.gramsPerHookah) || DEFAULT_GRAMS_PER_HOOKAH,
     coalsPerHookah: Number(data.coalsPerHookah) || DEFAULT_COALS_PER_HOOKAH,
     coalsPerPack: Number(data.coalsPerPack) || DEFAULT_COALS_PER_PACK,
@@ -864,6 +866,7 @@ function mergeVenue(older, newer, removed = {}) {
       mergeRowsBy(older.revisions, newer.revisions, (rev) => rev.month || rev.date || rev.id),
       mergeRemovedIds(older.removedRevItems, newer.removedRevItems)
     ),
+    boxTareByBrand: { ...(older.boxTareByBrand || {}), ...(newer.boxTareByBrand || {}) },
     inventoryStock: newer.inventoryStock?.length ? newer.inventoryStock : older.inventoryStock,
     coalStock: newer.coalStock?.length ? newer.coalStock : older.coalStock,
     checklist: newer.checklist || older.checklist,
@@ -3389,6 +3392,7 @@ function renderRevision() {
   const active = document.activeElement;
   const keepName = active?.dataset?.revName || "";
   const keepVal = keepName ? active.value : "";
+  const keepTare = Boolean(active?.dataset?.revTare);
   if (!rev.items.length) {
     if (rowsBox) {
       rowsBox.classList.toggle("is-editing", revEditing);
@@ -3413,6 +3417,7 @@ function renderRevision() {
             <span>${escapeHtml(cleanBrandName(item.name) || item.name)}</span>
             <input type="number" min="0" step="1" inputmode="decimal" enterkeyhint="next" placeholder="кор" value="${boxesForItem(item)}" data-grams="${index}" data-rev-boxes="${index}" data-rev-name="${escapeHtml(item.name)}">
             ${revPackSelectHtml(item, index)}
+            <input type="number" min="0" step="1" inputmode="decimal" enterkeyhint="next" placeholder="тара" value="${tareForItem(item) || ""}" data-rev-tare="${index}" data-rev-name="${escapeHtml(item.name)}" aria-label="Тара одной коробки">
             <strong class="rev-grams">${formatGrams(item.grams || 0)} г</strong>
           </div>
         `).join("");
@@ -3425,17 +3430,13 @@ function renderRevision() {
     })
     .join("");
     if (keepName) {
-      const el = $$("#revisionRows [data-rev-name]").find((input) => input.dataset.revName === keepName);
+      const el = $$(keepTare ? "#revisionRows [data-rev-tare]" : "#revisionRows [data-rev-boxes]")
+        .find((input) => input.dataset.revName === keepName);
       if (el) {
         el.value = keepVal;
-        const item = rev.items[Number(el.dataset.grams)];
         const row = el.closest(".rev-item");
-        const pack = row?.querySelector("[data-rev-pack]")?.value;
-        if (item) {
-          applyItemBoxes(item, keepVal, pack);
-          const grams = row?.querySelector(".rev-grams");
-          if (grams) grams.textContent = `${formatGrams(item.grams)} г`;
-        }
+        const item = rev.items[Number(row?.querySelector("[data-rev-boxes]")?.dataset.grams)];
+        if (item) applyRevRow(item, row);
         el.focus();
       }
     }
@@ -3461,19 +3462,13 @@ function commitRevisionField(input) {
   const rev = shownRevision();
   const index = input?.dataset?.grams;
   const item = rev && index != null ? rev.items[Number(index)] : null;
-  if (item) {
-    const row = input.closest(".rev-item");
-    const boxes = row?.querySelector("[data-rev-boxes]")?.value ?? input.value;
-    const pack = row?.querySelector("[data-rev-pack]")?.value;
-    applyItemBoxes(item, boxes, pack);
-    const grams = row?.querySelector(".rev-grams");
-    if (grams) grams.textContent = `${formatGrams(item.grams)} г`;
-  }
+  if (item) applyRevRow(item, input.closest(".rev-item"));
   save();
   flushCloud();
   if (rev) fillRevisionTotals(rev, prevMonthRevision(rev.date));
   const fields = revisionGramFields();
-  const pos = fields.indexOf(input);
+  const boxInput = input.closest(".rev-item")?.querySelector("[data-rev-boxes]") || input;
+  const pos = fields.indexOf(boxInput);
   const next = pos >= 0 ? fields[pos + 1] : null;
   if (next) {
     next.focus();
@@ -3545,23 +3540,31 @@ function tobaccoPackSizes(name) {
   return tobaccoPackEntry(name)?.packs?.slice() || [100, 125, 200, 250];
 }
 
-const BOX_TARE_G = 38;
-
 function packSizeFromName(name) {
   const hit = String(name || "").match(/(\d+)\s*g$/i);
   return hit ? Number(hit[1]) : 0;
 }
 
-function netTobaccoInPack(packSize) {
-  return Math.max(0, Number(packSize || 0) - BOX_TARE_G);
+function rememberBoxTare(name, tare) {
+  if (!state.boxTareByBrand || typeof state.boxTareByBrand !== "object") state.boxTareByBrand = {};
+  const key = normalizeName(cleanBrandName(name));
+  if (key) state.boxTareByBrand[key] = Number(tare || 0);
 }
 
-function netTobaccoGrams(boxes, packSize) {
-  return Math.round(Number(boxes || 0) * netTobaccoInPack(packSize));
+function tareForItem(item) {
+  if (item?.boxTare != null && item.boxTare !== "") return Number(item.boxTare);
+  const key = normalizeName(cleanBrandName(item?.name));
+  const remembered = state.boxTareByBrand?.[key];
+  if (remembered != null && remembered !== "") return Number(remembered);
+  return 0;
 }
 
-function boxTareGrams(boxes) {
-  return Math.round(Number(boxes || 0) * BOX_TARE_G);
+function netTobaccoInPack(packSize, tare) {
+  return Math.max(0, Number(packSize || 0) - Number(tare || 0));
+}
+
+function netTobaccoGrams(boxes, packSize, tare) {
+  return Math.round(Number(boxes || 0) * netTobaccoInPack(packSize, tare));
 }
 
 function packSizeForItem(item) {
@@ -3576,34 +3579,50 @@ function packSizeForItem(item) {
 function boxesForItem(item) {
   if (item?.boxes != null && item.boxes !== "") return Number(item.boxes);
   const size = packSizeForItem(item);
+  const tare = tareForItem(item);
   const grams = Number(item?.grams || 0);
   if (!size || !grams) return "";
-  const net = netTobaccoInPack(size);
+  const net = netTobaccoInPack(size, tare);
   if (net > 0 && grams % net === 0) return grams / net;
   if (grams % size === 0) return grams / size;
-  const boxes = grams / net;
+  const boxes = net ? grams / net : 0;
   return Number.isInteger(boxes) ? boxes : Math.round(boxes * 100) / 100;
 }
 
-function applyItemBoxes(item, boxes, packSize) {
+function applyItemBoxes(item, boxes, packSize, tare) {
   const size = Number(packSize) || packSizeForItem(item);
   const count = Number(boxes || 0);
+  const tareG = tare != null && tare !== "" ? Number(tare) : tareForItem(item);
   item.packSize = size;
   item.boxes = count;
-  item.tare = boxTareGrams(count);
-  item.grams = netTobaccoGrams(count, size);
+  item.boxTare = tareG;
+  item.tare = Math.round(count * tareG);
+  item.grams = netTobaccoGrams(count, size, tareG);
+  rememberBoxTare(item.name, tareG);
   return item.grams;
+}
+
+function applyRevRow(item, row) {
+  if (!item || !row) return;
+  applyItemBoxes(
+    item,
+    row.querySelector("[data-rev-boxes]")?.value,
+    row.querySelector("[data-rev-pack]")?.value,
+    row.querySelector("[data-rev-tare]")?.value
+  );
+  const grams = row.querySelector(".rev-grams");
+  if (grams) grams.textContent = `${formatGrams(item.grams)} г`;
 }
 
 function revPackSelectHtml(item, index) {
   const sizes = tobaccoPackSizes(cleanBrandName(item.name)).slice().sort((a, b) => b - a);
   const current = packSizeForItem(item);
   if (sizes.length <= 1) {
-    return `<em class="rev-pack">× ${netTobaccoInPack(current)} г</em>`;
+    return `<em class="rev-pack">× ${current} г</em>`;
   }
   return `
     <select class="rev-pack-select" data-rev-pack="${index}" aria-label="Фасовка">
-      ${sizes.map((size) => `<option value="${size}" ${Number(size) === Number(current) ? "selected" : ""}>${size}→${netTobaccoInPack(size)} г</option>`).join("")}
+      ${sizes.map((size) => `<option value="${size}" ${Number(size) === Number(current) ? "selected" : ""}>${size} г</option>`).join("")}
     </select>
   `;
 }
@@ -4233,24 +4252,19 @@ $("#revisionDate").addEventListener("change", () => {
 });
 
 $("#revisionRows").addEventListener("input", (e) => {
-  const index = e.target.dataset.grams ?? e.target.dataset.revBoxes ?? e.target.dataset.revPack;
+  const index = e.target.dataset.grams ?? e.target.dataset.revBoxes ?? e.target.dataset.revPack ?? e.target.dataset.revTare;
   if (index == null) return;
   const rev = shownRevision();
   const item = rev?.items[Number(index)];
   if (!item) return;
-  const row = e.target.closest(".rev-item");
-  const boxes = row?.querySelector("[data-rev-boxes]")?.value ?? "";
-  const pack = row?.querySelector("[data-rev-pack]")?.value;
-  applyItemBoxes(item, boxes, pack);
-  const grams = row?.querySelector(".rev-grams");
-  if (grams) grams.textContent = `${formatGrams(item.grams)} г`;
+  applyRevRow(item, e.target.closest(".rev-item"));
   save();
   fillRevisionTotals(rev, prevMonthRevision(rev.date));
 });
 
 $("#revisionRows").addEventListener("keydown", (e) => {
   if (e.key !== "Enter") return;
-  if (e.target.dataset.grams == null) return;
+  if (e.target.dataset.grams == null && e.target.dataset.revTare == null) return;
   e.preventDefault();
   commitRevisionField(e.target);
 });
