@@ -2265,7 +2265,8 @@ body.report-open::before {
   padding: 4px;
 }
 
-.hall-event .text-del {
+.hall-event .text-del,
+.income-line .text-del {
   position: static;
   font-size: 22px;
   line-height: 1;
