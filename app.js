@@ -1,4 +1,4 @@
-const APP_VERSION = "145";
+const APP_VERSION = "146";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -111,6 +111,8 @@ const TOBACCO_PACKS = [
   { name: "Serbetli", packs: [50, 250] },
   { name: "Tangiers", packs: [250] },
 ];
+
+const PACK_SIZE_OPTIONS = [250, 200, 125, 120, 100, 80, 65, 50, 40, 30, 25, 20];
 
 const DEFAULT_EMPLOYEES = [
   "Сайдуллаев Махсад",
@@ -3406,6 +3408,7 @@ function renderRevision() {
     rowsBox.classList.toggle("is-editing", revEditing);
     rowsBox.innerHTML = `
       <div class="rev-item-head">
+        <span></span>
         <span>Марка</span>
         <span>кор</span>
         <span>фас.</span>
@@ -3622,21 +3625,24 @@ function applyRevRow(item, row) {
   if (grams) grams.textContent = `${formatGrams(item.grams)} г`;
 }
 
-function revPackSizes(item) {
-  const sizes = new Set([25, 30, 40, 50, 65, 80, 100, 120, 125, 200, 250]);
-  tobaccoPackSizes(cleanBrandName(item?.name)).forEach((size) => sizes.add(Number(size)));
-  const current = packSizeForItem(item);
-  if (current) sizes.add(Number(current));
+function packSizeOptions(current) {
+  const sizes = new Set(PACK_SIZE_OPTIONS);
+  const now = Number(current || 0);
+  if (now) sizes.add(now);
   return [...sizes].filter((size) => size > 0).sort((a, b) => b - a);
 }
 
-function revPackSelectHtml(item, index) {
-  const current = packSizeForItem(item) || 200;
+function packSelectHtml(current, attrs) {
+  const selected = Number(current) || 200;
   return `
-    <select class="rev-pack-select" data-rev-pack="${index}" aria-label="Фасовка">
-      ${revPackSizes(item).map((size) => `<option value="${size}" ${Number(size) === Number(current) ? "selected" : ""}>${size} г</option>`).join("")}
+    <select class="rev-pack-select" ${attrs}>
+      ${packSizeOptions(selected).map((size) => `<option value="${size}" ${Number(size) === selected ? "selected" : ""}>${size} г</option>`).join("")}
     </select>
   `;
+}
+
+function revPackSelectHtml(item, index) {
+  return packSelectHtml(packSizeForItem(item), `data-rev-pack="${index}" aria-label="Фасовка"`);
 }
 
 function cleanBrandName(name) {
@@ -3694,47 +3700,36 @@ function fillPackBoxFields() {
     updatePackPreview();
     return;
   }
-  if (box.dataset.brand === normalizeName(brand) && box.querySelector(".pack-chips")) {
+  if (box.dataset.brand === normalizeName(brand) && box.querySelector(".pack-uniform")) {
     updatePackPreview();
     return;
   }
   box.dataset.brand = normalizeName(brand);
-  const sizes = tobaccoPackSizes(brand).slice().sort((a, b) => b - a);
-  if (sizes.length === 1) {
-    box.innerHTML = `
-      <div class="pack-count-row">
-        <label>Коробок
-          <input type="number" min="0" step="1" value="" placeholder="0" inputmode="numeric" data-pack-boxes="${sizes[0]}">
-        </label>
-        <p class="pack-auto-weight">коробка ${sizes[0]} г · граммы сам</p>
-      </div>
-    `;
-  } else {
-    box.innerHTML = `
-      <div class="pack-chips">
-        ${sizes.map((size) => `
-          <label class="pack-chip">
-            <span>кор. ${size} г</span>
-            <input type="number" min="0" step="1" value="" placeholder="0" inputmode="numeric" data-pack-boxes="${size}">
-          </label>
-        `).join("")}
-      </div>
-    `;
-  }
+  const size = tobaccoPackSizes(brand).slice().sort((a, b) => b - a)[0] || 200;
+  box.innerHTML = `
+    <div class="pack-uniform">
+      <label>Коробок
+        <input type="number" min="0" step="1" value="" placeholder="0" inputmode="numeric" data-pack-count>
+      </label>
+      <label>Фасовка
+        ${packSelectHtml(size, `data-pack-size aria-label="Фасовка"`)}
+      </label>
+    </div>
+  `;
   updatePackPreview();
 }
 
 function collectPackBoxes() {
   const brand = ($("#packBrandSelect")?.value || "").trim();
+  const count = Number(document.querySelector("[data-pack-count]")?.value || 0);
+  const size = Number(document.querySelector("[data-pack-size]")?.value || 0);
+  if (brand && count > 0 && size > 0) return [{ brand, size, count }];
   const rows = [];
   $$("[data-pack-boxes]").forEach((input) => {
-    const count = Number(input.value || 0);
-    const size = Number(input.dataset.packBoxes);
-    if (brand && count > 0 && size > 0) rows.push({ brand, size, count });
+    const boxes = Number(input.value || 0);
+    const pack = Number(input.dataset.packBoxes);
+    if (brand && boxes > 0 && pack > 0) rows.push({ brand, size: pack, count: boxes });
   });
-  const customCount = Number(document.querySelector("[data-pack-custom-count]")?.value || 0);
-  const customSize = Number(document.querySelector("[data-pack-custom-size]")?.value || 0);
-  if (brand && customCount > 0 && customSize > 0) rows.push({ brand, size: customSize, count: customCount });
   return rows;
 }
 

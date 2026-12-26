@@ -866,7 +866,7 @@ input[type="number"] {
 .rev-item-head,
 .sheet-row.rev-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 56px 72px 56px auto;
+  grid-template-columns: 32px minmax(0, 1fr) 56px 72px 56px minmax(64px, auto);
   min-height: 44px;
   padding: 2px 10px 2px 12px;
   gap: 6px;
@@ -882,17 +882,8 @@ input[type="number"] {
   font-weight: 700;
 }
 
-.rev-item-head span:nth-child(n+2) {
+.rev-item-head span:nth-child(n+3) {
   text-align: right;
-}
-
-.rev-rows.is-editing .rev-item-head,
-.rev-rows.is-editing .sheet-row.rev-item {
-  grid-template-columns: 32px minmax(0, 1fr) 56px 72px 56px auto;
-}
-
-.rev-rows.is-editing .rev-item-head span:first-child {
-  grid-column: 2;
 }
 
 .rev-item [data-rev-tare] {
@@ -926,6 +917,12 @@ input[type="number"] {
   white-space: nowrap;
 }
 
+.pack-uniform {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
 .pack-count-row {
   display: grid;
   gap: 6px;
@@ -942,7 +939,8 @@ input[type="number"] {
 }
 
 .rev-del {
-  display: none;
+  display: grid;
+  place-items: center;
   width: 32px;
   min-width: 32px;
   min-height: 32px;
@@ -954,11 +952,13 @@ input[type="number"] {
   color: var(--muted);
   font-size: 20px;
   line-height: 1;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .rev-rows.is-editing .rev-del {
-  display: grid;
-  place-items: center;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .rev-tools {
