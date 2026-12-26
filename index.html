@@ -23,7 +23,7 @@
   </style>
   <script>
     (function () {
-      var BUILD = "137";
+      var BUILD = "138";
       var params = new URLSearchParams(location.search);
       window.forceJournalReload = function () {
         params.set("n", Date.now());
@@ -237,7 +237,7 @@
           </span>
         </label>
         <div id="packTobaccoWrap" class="pack-tobacco">
-          <p class="hint">Кинь сколько коробок. Граммы сам посчитает по фасовке марки.</p>
+          <p class="hint">Число коробок у нужной фасовки. Граммы посчитает сам.</p>
           <label>Марка
             <input type="text" name="packBrand" id="packBrandSelect" list="packBrandList" placeholder="Начни писать марку" autocomplete="off">
             <datalist id="packBrandList"></datalist>

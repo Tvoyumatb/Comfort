@@ -1,4 +1,4 @@
-const APP_VERSION = "137";
+const APP_VERSION = "138";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -3445,7 +3445,48 @@ function renderRevision() {
 function incomingRows() {
   return (state.tobacco || [])
     .filter((t) => (t.kind || "tobacco") === incomingKind)
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)));
+}
+
+function incomingDateLabel(iso) {
+  const date = parseISODate(iso);
+  const text = date.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+  return iso === todayISO() ? `${text} · сегодня` : text;
+}
+
+function incomingRowsByDate(rows) {
+  const groups = [];
+  const map = new Map();
+  rows.forEach((row) => {
+    const key = row.date || "";
+    if (!map.has(key)) {
+      const group = { date: key, rows: [] };
+      map.set(key, group);
+      groups.push(group);
+    }
+    map.get(key).rows.push(row);
+  });
+  return groups;
+}
+
+function incomeLineHtml(t, meta) {
+  const title = incomingKind === "tobacco"
+    ? `${groupTitle(rowGroup(t))}${t.product && t.product !== groupTitle(rowGroup(t)) ? ` · ${t.product}` : ""}`
+    : t.product;
+  const tone = incomingKind === "tobacco" ? `group-${rowGroup(t)}`
+    : incomingKind === "coal" ? "group-coal"
+    : "group-inventory";
+  const amount = incomingKind === "coal" ? coalMeta(t) : `${formatGrams(t.qty)} ${meta.unit}`;
+  const extra = [t.supplier, t.note].filter(Boolean).map((part) => escapeHtml(part)).join(" · ");
+  return `
+    <div class="income-line ${tone}">
+      <div class="income-line-body">
+        <strong>${escapeHtml(title)}</strong>
+        <span>${amount}${extra ? ` · ${extra}` : ""}</span>
+      </div>
+      <button type="button" class="text-del" data-del-tobacco="${t.id}" aria-label="Удалить">×</button>
+    </div>
+  `;
 }
 
 function tobaccoPackEntry(name) {
@@ -3512,26 +3553,24 @@ function fillPackBoxFields() {
     updatePackPreview();
     return;
   }
-  if (box.dataset.brand === normalizeName(brand) && box.innerHTML) {
+  if (box.dataset.brand === normalizeName(brand) && box.querySelector(".pack-chips")) {
     updatePackPreview();
     return;
   }
   box.dataset.brand = normalizeName(brand);
-  const sizes = tobaccoPackSizes(brand);
+  const sizes = tobaccoPackSizes(brand).slice().sort((a, b) => b - a);
   box.innerHTML = `
-    <div class="row pack-box-grid">
+    <div class="pack-chips">
       ${sizes.map((size) => `
-        <label>Коробок ${size} г
-          <input type="number" min="0" step="1" value="0" inputmode="numeric" data-pack-boxes="${size}">
+        <label class="pack-chip">
+          <span>${size} г</span>
+          <input type="number" min="0" step="1" value="" placeholder="0" inputmode="numeric" data-pack-boxes="${size}">
         </label>
       `).join("")}
-    </div>
-    <div class="row">
-      <label>Ещё коробок
-        <input type="number" min="0" step="1" value="0" inputmode="numeric" data-pack-custom-count>
-      </label>
-      <label>Грамм в той коробке
+      <label class="pack-chip pack-chip-extra">
+        <span>своя</span>
         <input type="number" min="1" step="1" placeholder="г" inputmode="numeric" data-pack-custom-size>
+        <input type="number" min="0" step="1" placeholder="кор" inputmode="numeric" data-pack-custom-count>
       </label>
     </div>
   `;
@@ -3681,29 +3720,27 @@ function renderTobacco() {
   renderIncomeGroups();
 
   if (!rows.length) {
-    $("#tobaccoList").innerHTML = `<p class="empty">${incomingKind === "tobacco" ? "Выбери тип, укажи граммы и нажми «Записать приход»" : meta.empty}</p>`;
+    $("#tobaccoList").innerHTML = `<p class="empty">${incomingKind === "tobacco" ? "Выбери марку, кинь коробки и нажми «Записать приход»" : meta.empty}</p>`;
   } else {
-    $("#tobaccoList").innerHTML = rows.map((t) => {
-      const title = incomingKind === "tobacco"
-        ? `${groupTitle(rowGroup(t))}${t.product && t.product !== groupTitle(rowGroup(t)) ? ` · ${t.product}` : ""}`
-        : t.product;
-      const tone = incomingKind === "tobacco" ? `group-${rowGroup(t)}`
-        : incomingKind === "coal" ? "group-coal"
-        : "group-inventory";
-      return `
-      <article class="card item ${tone}">
-        <div class="item-head">
-          <h3>${escapeHtml(title)}</h3>
-          <button type="button" class="danger" data-del-tobacco="${t.id}">Удалить</button>
-        </div>
-        <p class="meta">
-          ${parseISODate(t.date).toLocaleDateString("ru-RU")} · ${incomingKind === "coal" ? coalMeta(t) : `${formatGrams(t.qty)} ${meta.unit}`}
-          ${t.supplier ? `<br>${escapeHtml(t.supplier)}` : ""}
-          ${t.note ? `<br>${escapeHtml(t.note)}` : ""}
-        </p>
-      </article>
+    const today = todayISO();
+    const groups = incomingRowsByDate(rows);
+    const fresh = groups.filter((group) => group.date === today);
+    const past = groups.filter((group) => group.date !== today);
+    const dayHtml = (group, pastDay) => `
+      <section class="income-day${pastDay ? " is-past" : ""}">
+        <h3>${escapeHtml(incomingDateLabel(group.date))}</h3>
+        ${group.rows.map((row) => incomeLineHtml(row, meta)).join("")}
+      </section>
     `;
-    }).join("");
+    $("#tobaccoList").innerHTML = [
+      ...fresh.map((group) => dayHtml(group, false)),
+      past.length
+        ? `<details class="income-past">
+            <summary>Прошлые закупки · ${past.reduce((n, group) => n + group.rows.length, 0)}</summary>
+            ${past.map((group) => dayHtml(group, true)).join("")}
+          </details>`
+        : "",
+    ].join("");
   }
 
   const names = unique(incomingRows(), "product");

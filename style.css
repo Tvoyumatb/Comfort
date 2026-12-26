@@ -506,6 +506,130 @@ main {
   grid-template-columns: 1fr 1fr;
 }
 
+.pack-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pack-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  min-width: 64px;
+  padding: 8px 8px 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #1f1914;
+}
+
+.pack-chip span {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pack-chip input {
+  width: 52px;
+  margin: 6px 0 0;
+  padding: 8px 2px;
+  text-align: center;
+  font-size: 16px;
+  border-radius: 8px;
+}
+
+.pack-chip-extra {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 6px;
+  min-width: 120px;
+  padding-top: 10px;
+}
+
+.pack-chip-extra span {
+  width: 100%;
+  text-align: center;
+}
+
+.pack-chip-extra input {
+  width: 56px;
+  margin: 0;
+}
+
+.income-day {
+  margin: 0 0 14px;
+}
+
+.income-day h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: none;
+}
+
+.income-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.income-line-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.income-line strong {
+  display: block;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.income-line span {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.income-day.is-past {
+  opacity: 0.58;
+}
+
+.income-day.is-past .income-line {
+  background: transparent;
+}
+
+.income-past {
+  margin-top: 4px;
+}
+
+.income-past summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 8px 0;
+  list-style: none;
+}
+
+.income-past summary::-webkit-details-marker {
+  display: none;
+}
+
+.income-past[open] summary {
+  margin-bottom: 8px;
+}
+
 .bulk-grams {
   grid-template-columns: 1fr 1fr;
 }
@@ -821,6 +945,7 @@ input[type="number"] {
 .sale-btn.group-classic,
 .sheet-row.group-classic,
 .item.group-classic,
+.income-line.group-classic,
 .stat.group-classic {
   border-color: var(--classic);
   background: color-mix(in srgb, #f0c14b 18%, var(--card));
@@ -829,6 +954,7 @@ input[type="number"] {
 .sale-btn.group-premium,
 .sheet-row.group-premium,
 .item.group-premium,
+.income-line.group-premium,
 .stat.group-premium {
   border-color: var(--premium);
   background: color-mix(in srgb, #c084fc 20%, var(--card));
@@ -837,6 +963,7 @@ input[type="number"] {
 .sale-btn.group-tangiers,
 .sheet-row.group-tangiers,
 .item.group-tangiers,
+.income-line.group-tangiers,
 .stat.group-tangiers {
   border-color: var(--tangiers);
   background: color-mix(in srgb, #ff6b35 22%, var(--card));
@@ -845,6 +972,7 @@ input[type="number"] {
 .sale-btn.group-fruit,
 .sheet-row.group-fruit,
 .item.group-fruit,
+.income-line.group-fruit,
 .stat.group-fruit {
   border-color: #7dcea0;
   background: color-mix(in srgb, #7dcea0 18%, var(--card));
@@ -862,12 +990,14 @@ input[type="number"] {
 }
 
 .item.group-coal,
+.income-line.group-coal,
 .stat.group-coal {
   border-color: var(--coal);
   background: color-mix(in srgb, #c4a574 18%, var(--card));
 }
 
 .item.group-inventory,
+.income-line.group-inventory,
 .stat.group-inventory {
   border-color: var(--inventory);
   background: color-mix(in srgb, #3dcdc0 16%, var(--card));
