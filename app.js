@@ -1,4 +1,4 @@
-const APP_VERSION = "146";
+const APP_VERSION = "147";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -2579,7 +2579,18 @@ function fillRevisionBrands(rev) {
   rev.items.forEach((item) => {
     if (!item.group) item.group = brandGroup(item.name);
   });
-  return split || folded;
+  let added = false;
+  defaultBrandItems(db.current).forEach((row) => {
+    const exists = rev.items.some((item) =>
+      normalizeName(cleanBrandName(item.name)) === normalizeName(row.name)
+      || stockNamesMatch(item.name, row.name)
+    );
+    if (exists) return;
+    if (state.removedRevItems?.[revItemGoneKey(rev, row)]) return;
+    rev.items.push({ name: row.name, group: row.group, grams: 0 });
+    added = true;
+  });
+  return split || folded || added;
 }
 
 function revisionPeriodKey(revOrDate) {
