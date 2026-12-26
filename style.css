@@ -864,7 +864,61 @@ input[type="number"] {
 }
 
 .sheet-row.rev-item {
-  grid-template-columns: 1fr 110px 40px;
+  grid-template-columns: minmax(0, 1fr) 84px;
+  min-height: 44px;
+  padding: 2px 10px 2px 12px;
+  gap: 6px;
+}
+
+.rev-rows.is-editing .sheet-row.rev-item {
+  grid-template-columns: 32px minmax(0, 1fr) 84px;
+}
+
+.rev-del {
+  display: none;
+  width: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.rev-rows.is-editing .rev-del {
+  display: grid;
+  place-items: center;
+}
+
+.rev-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px 14px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rev-tools .ghost,
+.rev-tools .primary {
+  width: 100%;
+  min-height: 40px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.rev-tools .ghost.is-active {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.rev-enter-hint {
+  margin: 0;
+  padding: 6px 14px 8px;
+  border-bottom: 1px solid var(--line);
 }
 
 .danger.compact {
@@ -892,6 +946,11 @@ input[type="number"] {
   margin: 6px 0;
   padding: 8px 10px;
   text-align: right;
+}
+
+.rev-item input {
+  margin: 4px 0;
+  padding: 8px 8px;
 }
 
 .sheet-row.total,
@@ -1064,8 +1123,8 @@ input[type="number"] {
 
 .rev-block h3 {
   margin: 0;
-  padding: 12px 14px 0;
-  font-size: 16px;
+  padding: 8px 12px 4px;
+  font-size: 14px;
 }
 
 .rev-block h3 small {

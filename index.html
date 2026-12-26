@@ -23,7 +23,7 @@
   </style>
   <script>
     (function () {
-      var BUILD = "138";
+      var BUILD = "139";
       var params = new URLSearchParams(location.search);
       window.forceJournalReload = function () {
         params.set("n", Date.now());
@@ -150,8 +150,13 @@
           <input type="text" name="name" placeholder="Марка табака" required>
           <button type="submit" class="primary compact">+</button>
         </form>
+        <div class="rev-tools no-print">
+          <button type="button" class="ghost compact" id="revEditBtn">Удалить марку</button>
+          <button type="button" class="primary compact" id="revSaveBtn">Запомнить</button>
+        </div>
+        <p class="hint rev-enter-hint">Enter — строка записана, курсор на следующую марку. «Запомнить» — когда всё внёс.</p>
         <div id="revisionIncomeBox" class="rev-income"></div>
-        <div id="revisionRows"></div>
+        <div id="revisionRows" class="rev-rows"></div>
         <div class="sheet-caption">2. Остаток углей</div>
         <label class="sheet-row coals" id="coalsInputRow">
           <span>Пачек на снятии (1 кг)<small id="coalsPiecesHint">= 0 шт</small></span>

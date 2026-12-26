@@ -1,4 +1,4 @@
-const APP_VERSION = "138";
+const APP_VERSION = "139";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -204,6 +204,7 @@ let viewLoungeMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 
 let viewMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let half = new Date().getDate() > 15 ? 1 : 0;
 let incomingKind = "tobacco";
+let revEditing = false;
 let reportKind = "shifts";
 
 const $ = (sel) => document.querySelector(sel);
@@ -3405,12 +3406,22 @@ function renderRevision() {
   fillRevisionTotals(rev, prev);
   renderRevisionIncome(snap);
   const groups = REVISION_GROUPS.filter((group) => db.current !== "shishka" || group.id !== "tangiers");
+  const rowsBox = $("#revisionRows");
+  const active = document.activeElement;
+  const keepName = active?.dataset?.revName || "";
+  const keepVal = keepName ? active.value : "";
   if (!rev.items.length) {
-    $("#revisionRows").innerHTML = `<p class="rev-empty">Список пустой. Добавь марку сам: тип + название + граммы остатка.</p>`;
+    if (rowsBox) {
+      rowsBox.classList.toggle("is-editing", revEditing);
+      rowsBox.innerHTML = `<p class="rev-empty">Список пустой. Добавь марку сам: тип + название + граммы остатка.</p>`;
+    }
+    syncRevEditUi();
     if (!$("#reportView")?.hidden && reportKind === "revision") renderRevisionReport();
     return;
   }
-  $("#revisionRows").innerHTML = groups
+  if (rowsBox) {
+    rowsBox.classList.toggle("is-editing", revEditing);
+    rowsBox.innerHTML = groups
     .map((group) => {
       const rows = rev.items
         .map((item, index) => ({ item, index }))
@@ -3419,27 +3430,72 @@ function renderRevision() {
       if (!rows.length) return "";
       const income = incomeGramsForGroup(group.id, snap);
       const used = usedGramsForGroup(rev, group.id, snap);
-      const list = rows.map(({ item, index }) => {
-        const inc = incomeForItem(rev, item, snap);
-        const before = prevItemGrams(rev, item, snap);
-        const usedItem = usedGramsForItem(rev, item, snap);
-        return `
+      const list = rows.map(({ item, index }) => `
           <div class="sheet-row rev-item group-${group.id}">
-            <span>${escapeHtml(item.name)}<small>было ${formatGrams(before)} · пришло +${formatGrams(inc)} · ушло ${formatGrams(usedItem)}</small></span>
-            <input type="number" min="0" step="1" inputmode="numeric" value="${item.grams || 0}" data-grams="${index}">
-            <button type="button" class="danger compact" data-del-brand="${index}" aria-label="Удалить">×</button>
+            <button type="button" class="rev-del" data-del-brand="${index}" aria-label="Удалить ${escapeHtml(item.name)}">×</button>
+            <span>${escapeHtml(item.name)}</span>
+            <input type="number" min="0" step="1" inputmode="numeric" enterkeyhint="next" value="${item.grams || 0}" data-grams="${index}" data-rev-name="${escapeHtml(item.name)}">
           </div>
-        `;
-      }).join("");
+        `).join("");
       return `
         <section class="rev-block group-${group.id}">
-          <h3>${escapeHtml(group.title)} <small>приход ${incomeRangeLabel(snap)} · ${income ? `+${formatGrams(income)} г` : "нет"} · ушло ${formatGrams(used)} г</small></h3>
+          <h3>${escapeHtml(group.title)} <small>${income ? `приход +${formatGrams(income)} г` : "прихода нет"} · ушло ${formatGrams(used)} г</small></h3>
           ${list}
         </section>
       `;
     })
     .join("");
+    if (keepName) {
+      const el = $$("#revisionRows [data-rev-name]").find((input) => input.dataset.revName === keepName);
+      if (el) {
+        el.value = keepVal;
+        const item = rev.items[Number(el.dataset.grams)];
+        if (item) item.grams = Number(keepVal || 0);
+        el.focus();
+      }
+    }
+  }
+  syncRevEditUi();
   if (!$("#reportView")?.hidden && reportKind === "revision") renderRevisionReport();
+}
+
+function syncRevEditUi() {
+  const btn = $("#revEditBtn");
+  if (btn) {
+    btn.textContent = revEditing ? "К граммам" : "Удалить марку";
+    btn.classList.toggle("is-active", revEditing);
+  }
+  $("#revisionRows")?.classList.toggle("is-editing", revEditing);
+}
+
+function revisionGramFields() {
+  return $$("#revisionRows [data-grams]");
+}
+
+function commitRevisionField(input) {
+  const rev = shownRevision();
+  const index = input?.dataset?.grams;
+  if (rev && index != null && rev.items[Number(index)]) {
+    rev.items[Number(index)].grams = Number(input.value || 0);
+  }
+  save();
+  flushCloud();
+  if (rev) fillRevisionTotals(rev, prevMonthRevision(rev.date));
+  const fields = revisionGramFields();
+  const pos = fields.indexOf(input);
+  const next = pos >= 0 ? fields[pos + 1] : null;
+  if (next) {
+    next.focus();
+    try { next.select(); } catch {}
+    return;
+  }
+  const coals = $("#coalsInput");
+  if (coals && input !== coals) {
+    coals.focus();
+    try { coals.select(); } catch {}
+    return;
+  }
+  setSyncStatus("Ревизия запомнена · телефон и ноут");
 }
 
 function incomingRows() {
@@ -4126,9 +4182,17 @@ $("#revisionRows").addEventListener("input", (e) => {
   fillRevisionTotals(rev, prevMonthRevision(rev.date));
 });
 
+$("#revisionRows").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  if (e.target.dataset.grams == null) return;
+  e.preventDefault();
+  commitRevisionField(e.target);
+});
+
 $("#revisionRows").addEventListener("click", (e) => {
   const del = e.target.closest("[data-del-brand]");
   if (!del) return;
+  if (!revEditing) return;
   const rev = shownRevision();
   const item = rev?.items[Number(del.dataset.delBrand)];
   if (!item) return;
@@ -4146,6 +4210,26 @@ $("#revisionRows").addEventListener("focusout", () => {
   }, 0);
 });
 
+$("#revEditBtn")?.addEventListener("click", () => {
+  revEditing = !revEditing;
+  syncRevEditUi();
+});
+
+$("#revSaveBtn")?.addEventListener("click", () => {
+  const rev = shownRevision();
+  save();
+  flushCloud();
+  if (rev) fillRevisionTotals(rev, prevMonthRevision(rev.date));
+  setSyncStatus("Ревизия запомнена · телефон и ноут");
+  const btn = $("#revSaveBtn");
+  if (btn) {
+    btn.textContent = "Запомнил";
+    window.setTimeout(() => {
+      if (btn) btn.textContent = "Запомнить";
+    }, 1600);
+  }
+});
+
 $("#coalsInput").addEventListener("input", (e) => {
   const rev = shownRevision();
   if (!rev) return;
@@ -4156,6 +4240,14 @@ $("#coalsInput").addEventListener("input", (e) => {
   if (coalsWarn) coalsWarn.hidden = Number(rev.coals || 0) > 0 || remainCoals(rev, rev.date) > 0;
 });
 $("#coalsInput").addEventListener("blur", () => queueCloudPush(50));
+$("#coalsInput").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  save();
+  flushCloud();
+  setSyncStatus("Ревизия запомнена · телефон и ноут");
+  e.target.blur();
+});
 
 $("#addBrandForm").addEventListener("submit", (e) => {
   e.preventDefault();
