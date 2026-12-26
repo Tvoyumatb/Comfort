@@ -1186,17 +1186,24 @@ input[type="number"] {
   background: color-mix(in srgb, #c4a574 8%, var(--card));
 }
 
-.rev-income-total {
-  min-height: 40px;
+.rev-income-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  min-height: 0;
 }
 
-.rev-income-total span {
-  font-size: 13px;
+.rev-income-line span {
   color: var(--muted);
+  font-size: 13px;
 }
 
-.rev-income-total strong {
-  font-size: 14px;
+.rev-income-line strong {
+  color: #b8f0c9;
+  font-size: 15px;
+  white-space: nowrap;
 }
 
 .rev-income .sheet-caption {

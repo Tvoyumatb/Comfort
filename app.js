@@ -1,4 +1,4 @@
-const APP_VERSION = "141";
+const APP_VERSION = "142";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -3092,20 +3092,12 @@ function renderRevisionIncome(fromDate) {
   if (!box) return;
   const tSum = tobaccoIncomeTotal(fromDate);
   const cSum = incomeCoals(fromDate);
-  if (!tSum && !cSum) {
-    box.innerHTML = "";
-    box.hidden = true;
-    return;
-  }
+  const extra = cSum ? ` · уголь +${formatGrams(cSum)} шт` : "";
   box.hidden = false;
-  const parts = [
-    tSum ? `табак +${formatGrams(tSum)} г` : "",
-    cSum ? `уголь +${formatGrams(cSum)} шт` : "",
-  ].filter(Boolean);
   box.innerHTML = `
-    <div class="sheet-row rev-income-total">
+    <div class="rev-income-line">
       <span>Приход ${incomeRangeLabel(fromDate)}</span>
-      <strong>${parts.join(" · ")}</strong>
+      <strong>+${formatGrams(tSum)} г${extra}</strong>
     </div>
   `;
 }
