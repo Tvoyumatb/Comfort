@@ -863,15 +863,36 @@ input[type="number"] {
   border-bottom: 1px solid var(--line);
 }
 
+.rev-item-head,
 .sheet-row.rev-item {
-  grid-template-columns: minmax(0, 1fr) 56px auto 56px auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 72px 56px auto;
   min-height: 44px;
   padding: 2px 10px 2px 12px;
   gap: 6px;
 }
 
+.rev-item-head {
+  display: grid;
+  align-items: end;
+  min-height: 28px;
+  padding-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.rev-item-head span:nth-child(n+2) {
+  text-align: right;
+}
+
+.rev-rows.is-editing .rev-item-head,
 .rev-rows.is-editing .sheet-row.rev-item {
-  grid-template-columns: 32px minmax(0, 1fr) 56px auto 56px auto;
+  grid-template-columns: 32px minmax(0, 1fr) 56px 72px 56px auto;
+}
+
+.rev-rows.is-editing .rev-item-head span:first-child {
+  grid-column: 2;
 }
 
 .rev-item [data-rev-tare] {
@@ -891,9 +912,9 @@ input[type="number"] {
 }
 
 .rev-item .rev-pack-select {
-  width: auto;
-  min-width: 68px;
-  padding: 6px 4px;
+  width: 72px;
+  min-width: 72px;
+  padding: 6px 2px;
   font-size: 12px;
 }
 

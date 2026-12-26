@@ -1,4 +1,4 @@
-const APP_VERSION = "144";
+const APP_VERSION = "145";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -3404,7 +3404,15 @@ function renderRevision() {
   }
   if (rowsBox) {
     rowsBox.classList.toggle("is-editing", revEditing);
-    rowsBox.innerHTML = groups
+    rowsBox.innerHTML = `
+      <div class="rev-item-head">
+        <span>Марка</span>
+        <span>кор</span>
+        <span>фас.</span>
+        <span>тара</span>
+        <span>табак</span>
+      </div>
+    ` + groups
     .map((group) => {
       const rows = rev.items
         .map((item, index) => ({ item, index }))
@@ -3415,9 +3423,9 @@ function renderRevision() {
           <div class="sheet-row rev-item group-${group.id}">
             <button type="button" class="rev-del" data-del-brand="${index}" aria-label="Удалить ${escapeHtml(item.name)}">×</button>
             <span>${escapeHtml(cleanBrandName(item.name) || item.name)}</span>
-            <input type="number" min="0" step="1" inputmode="decimal" enterkeyhint="next" placeholder="кор" value="${boxesForItem(item)}" data-grams="${index}" data-rev-boxes="${index}" data-rev-name="${escapeHtml(item.name)}">
+            <input type="number" min="0" step="1" inputmode="decimal" enterkeyhint="next" placeholder="0" value="${boxesForItem(item) || 0}" data-grams="${index}" data-rev-boxes="${index}" data-rev-name="${escapeHtml(item.name)}">
             ${revPackSelectHtml(item, index)}
-            <input type="number" min="0" step="1" inputmode="decimal" enterkeyhint="next" placeholder="тара" value="${tareForItem(item) || ""}" data-rev-tare="${index}" data-rev-name="${escapeHtml(item.name)}" aria-label="Тара одной коробки">
+            <input type="number" min="0" step="1" inputmode="decimal" enterkeyhint="next" placeholder="0" value="${Number(tareForItem(item) || 0)}" data-rev-tare="${index}" data-rev-name="${escapeHtml(item.name)}" aria-label="Тара одной коробки">
             <strong class="rev-grams">${formatGrams(item.grams || 0)} г</strong>
           </div>
         `).join("");
@@ -3614,15 +3622,19 @@ function applyRevRow(item, row) {
   if (grams) grams.textContent = `${formatGrams(item.grams)} г`;
 }
 
-function revPackSelectHtml(item, index) {
-  const sizes = tobaccoPackSizes(cleanBrandName(item.name)).slice().sort((a, b) => b - a);
+function revPackSizes(item) {
+  const sizes = new Set([25, 30, 40, 50, 65, 80, 100, 120, 125, 200, 250]);
+  tobaccoPackSizes(cleanBrandName(item?.name)).forEach((size) => sizes.add(Number(size)));
   const current = packSizeForItem(item);
-  if (sizes.length <= 1) {
-    return `<em class="rev-pack">× ${current} г</em>`;
-  }
+  if (current) sizes.add(Number(current));
+  return [...sizes].filter((size) => size > 0).sort((a, b) => b - a);
+}
+
+function revPackSelectHtml(item, index) {
+  const current = packSizeForItem(item) || 200;
   return `
     <select class="rev-pack-select" data-rev-pack="${index}" aria-label="Фасовка">
-      ${sizes.map((size) => `<option value="${size}" ${Number(size) === Number(current) ? "selected" : ""}>${size} г</option>`).join("")}
+      ${revPackSizes(item).map((size) => `<option value="${size}" ${Number(size) === Number(current) ? "selected" : ""}>${size} г</option>`).join("")}
     </select>
   `;
 }
