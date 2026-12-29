@@ -2417,7 +2417,7 @@ function renderRevisionReport() {
     itemCount += rows.length;
     const sum = rows.reduce((n, item) => n + Number(item.grams || 0), 0);
     const list = rows.map((item) => `<tr>
-        <td class="name">${escapeHtml(item.name)}</td>
+        <td class="name">${escapeHtml(item.name)}${Number(item.boxes) ? ` · ${item.boxes} кор` : ""}</td>
         <td>${formatGrams(item.grams)}</td>
       </tr>`).join("");
     return `
@@ -3405,7 +3405,8 @@ function renderRevision() {
   const active = document.activeElement;
   const keepName = active?.dataset?.revName || "";
   const keepVal = keepName ? active.value : "";
-  const keepTare = Boolean(active?.dataset?.revTare);
+  const keepField = active?.dataset?.revNet != null ? "[data-rev-net]"
+    : active?.dataset?.revTare != null ? "[data-rev-tare]" : "[data-rev-boxes]";
   if (!rev.items.length) {
     if (rowsBox) {
       rowsBox.classList.toggle("is-editing", revEditing);
@@ -3455,10 +3456,10 @@ function renderRevision() {
               <em>тара</em>
               <input type="number" min="0" step="1" inputmode="decimal" enterkeyhint="next" placeholder="0" value="${Number(tareForItem(item) || 0)}" data-rev-tare="${index}" data-rev-name="${escapeHtml(item.name)}" aria-label="Тара одной коробки">
             </label>
-            <div class="rev-field rev-field-net" title="Чистый табак без коробки: коробки × (фасовка − тара)">
-              <em>чисто</em>
-              <strong class="rev-grams">${formatGrams(item.grams || 0)} г</strong>
-            </div>
+            <label class="rev-field rev-field-net" title="Остаток табака в граммах. Считается сам, но можно вписать фактический вес">
+              <em>чисто, г</em>
+              <input type="number" min="0" step="1" inputmode="decimal" enterkeyhint="next" class="rev-grams" value="${Number(item.grams || 0)}" data-rev-net="${index}" data-rev-name="${escapeHtml(item.name)}" aria-label="Чистый вес, граммы">
+            </label>
           </div>
         `).join("");
       return `
@@ -3470,13 +3471,13 @@ function renderRevision() {
     })
     .join("");
     if (keepName) {
-      const el = $$(keepTare ? "#revisionRows [data-rev-tare]" : "#revisionRows [data-rev-boxes]")
+      const el = $$(`#revisionRows ${keepField}`)
         .find((input) => input.dataset.revName === keepName);
       if (el) {
         el.value = keepVal;
         const row = el.closest(".rev-item");
         const item = rev.items[Number(row?.querySelector("[data-rev-boxes]")?.dataset.grams)];
-        if (item) applyRevRow(item, row);
+        if (item) applyRevRow(item, row, el);
         el.focus();
       }
     }
@@ -3500,9 +3501,9 @@ function revisionGramFields() {
 
 function commitRevisionField(input) {
   const rev = shownRevision();
-  const index = input?.dataset?.grams;
+  const index = input?.dataset?.grams ?? input?.dataset?.revTare ?? input?.dataset?.revNet;
   const item = rev && index != null ? rev.items[Number(index)] : null;
-  if (item) applyRevRow(item, input.closest(".rev-item"));
+  if (item) applyRevRow(item, input.closest(".rev-item"), input);
   save();
   flushCloud();
   if (rev) fillRevisionTotals(rev, prevMonthRevision(rev.date));
@@ -3629,29 +3630,37 @@ function boxesForItem(item) {
   return Number.isInteger(boxes) ? boxes : Math.round(boxes * 100) / 100;
 }
 
-function applyItemBoxes(item, boxes, packSize, tare) {
+function applyItemBoxes(item, boxes, packSize, tare, typedGrams) {
   const size = Number(packSize) || packSizeForItem(item);
   const count = Number(boxes || 0);
   const tareG = tare != null && tare !== "" ? Number(tare) : tareForItem(item);
+  // Вес, введённый вручную, живёт, пока не поменяли коробки, фасовку или тару.
+  if (count !== Number(item.boxes || 0) || size !== packSizeForItem(item) || tareG !== tareForItem(item)) {
+    item.manualGrams = null;
+  }
+  if (typedGrams !== undefined) {
+    item.manualGrams = typedGrams === "" ? null : Math.max(0, Math.round(Number(typedGrams) || 0));
+  }
   item.packSize = size;
   item.boxes = count;
   item.boxTare = tareG;
   item.tare = Math.round(count * tareG);
-  item.grams = netTobaccoGrams(count, size, tareG);
+  item.grams = item.manualGrams ?? netTobaccoGrams(count, size, tareG);
   rememberBoxTare(item.name, tareG);
   return item.grams;
 }
 
-function applyRevRow(item, row) {
+function applyRevRow(item, row, changed) {
   if (!item || !row) return;
   applyItemBoxes(
     item,
     row.querySelector("[data-rev-boxes]")?.value,
     row.querySelector("[data-rev-pack]")?.value,
-    row.querySelector("[data-rev-tare]")?.value
+    row.querySelector("[data-rev-tare]")?.value,
+    changed?.dataset?.revNet != null ? changed.value : undefined
   );
-  const grams = row.querySelector(".rev-grams");
-  if (grams) grams.textContent = `${formatGrams(item.grams)} г`;
+  const net = row.querySelector("[data-rev-net]");
+  if (net && net !== changed) net.value = item.grams;
 }
 
 function packSizeOptions(current) {
@@ -4288,19 +4297,19 @@ $("#revisionDate").addEventListener("change", () => {
 });
 
 $("#revisionRows").addEventListener("input", (e) => {
-  const index = e.target.dataset.grams ?? e.target.dataset.revBoxes ?? e.target.dataset.revPack ?? e.target.dataset.revTare;
+  const index = e.target.dataset.grams ?? e.target.dataset.revBoxes ?? e.target.dataset.revPack ?? e.target.dataset.revTare ?? e.target.dataset.revNet;
   if (index == null) return;
   const rev = shownRevision();
   const item = rev?.items[Number(index)];
   if (!item) return;
-  applyRevRow(item, e.target.closest(".rev-item"));
+  applyRevRow(item, e.target.closest(".rev-item"), e.target);
   save();
   fillRevisionTotals(rev, prevMonthRevision(rev.date));
 });
 
 $("#revisionRows").addEventListener("keydown", (e) => {
   if (e.key !== "Enter") return;
-  if (e.target.dataset.grams == null && e.target.dataset.revTare == null) return;
+  if (e.target.dataset.grams == null && e.target.dataset.revTare == null && e.target.dataset.revNet == null) return;
   e.preventDefault();
   commitRevisionField(e.target);
 });

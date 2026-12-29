@@ -932,7 +932,8 @@ input[type="number"] {
 }
 
 .rev-item [data-rev-tare],
-.rev-item [data-rev-boxes] {
+.rev-item [data-rev-boxes],
+.rev-item [data-rev-net] {
   margin: 0;
   padding: 8px 4px;
   text-align: center;
@@ -984,9 +985,6 @@ input[type="number"] {
     gap: 6px 8px;
   }
 
-  .rev-field-net .rev-grams {
-    padding-top: 14px;
-  }
 }
 
 .rev-item .rev-grams {
