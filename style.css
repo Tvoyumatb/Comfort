@@ -886,8 +886,8 @@ input[type="number"] {
 .rev-item-head,
 .sheet-row.rev-item {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 58px 72px 58px 72px;
-  grid-template-areas: "del name boxes pack tare grams";
+  grid-template-columns: 32px minmax(0, 1fr) 58px 72px 58px 78px 72px;
+  grid-template-areas: "del name boxes pack tare gross grams";
   align-items: end;
   min-height: 44px;
   padding: 8px 10px 8px 12px;
@@ -899,6 +899,7 @@ input[type="number"] {
 .rev-field-boxes { grid-area: boxes; }
 .rev-field-pack { grid-area: pack; }
 .rev-field-tare { grid-area: tare; }
+.rev-field-gross { grid-area: gross; }
 .rev-field-net { grid-area: grams; }
 
 .rev-item-head {
@@ -933,7 +934,7 @@ input[type="number"] {
 
 .rev-item [data-rev-tare],
 .rev-item [data-rev-boxes],
-.rev-item [data-rev-net] {
+.rev-item [data-rev-gross] {
   margin: 0;
   padding: 8px 4px;
   text-align: center;
@@ -976,10 +977,10 @@ input[type="number"] {
   }
 
   .sheet-row.rev-item {
-    grid-template-columns: 28px minmax(0, 1fr) 56px 68px 56px;
+    grid-template-columns: 28px minmax(0, 1fr) 68px 52px 68px;
     grid-template-areas:
       "del name name name grams"
-      "del boxes pack tare grams";
+      "del boxes pack tare gross";
     min-height: 0;
     padding: 8px 10px;
     gap: 6px 8px;
