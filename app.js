@@ -1,4 +1,4 @@
-const APP_VERSION = "151";
+const APP_VERSION = "152";
 const APP_NOTES = "";
 const RESTORE_URL = "./journal-restore.json?n=" + Date.now();
 const KEY = "shop-reports-v4";
@@ -547,7 +547,7 @@ function normalizeVenue(data, venueId) {
     return resetStock(applyConsumption(base), venueId);
   }
   const venue = {
-    employees: data.employees?.length ? data.employees : base.employees,
+    employees: Array.isArray(data.employees) ? data.employees : base.employees,
     schedule: data.schedule || {},
     scheduleAt: Number(data.scheduleAt || 0),
     extras: data.extras || {},
@@ -787,30 +787,45 @@ function stripRemovedRevItems(revisions = [], removed = {}) {
   }));
 }
 
+function staffTombstone(removed, emp) {
+  const key = normalizeName(emp?.name);
+  const gone = key ? removed?.[key] : null;
+  if (gone && !gone.restored) return gone;
+  return null;
+}
+
+function staffIsRestored(removed, emp) {
+  const key = normalizeName(emp?.name);
+  return Boolean(key && removed?.[key]?.restored);
+}
+
+function applyTombstoneLeave(emp, gone) {
+  if (!emp || !gone) return emp;
+  emp.leftOn = emp.leftOn || gone.leftOn || "";
+  if (!emp.leftOn) emp.leftOn = todayISO();
+  return emp;
+}
+
 function staffIsActive(emp) {
   return Boolean(emp && !isPlaceholderEmployee(emp) && !emp.leftOn && normalizeName(emp.name));
 }
 
 function mergeEmployees(older = [], newer = [], removed = {}) {
-  const lists = [...(older || []), ...(newer || [])];
-  const activeKeys = new Set(
-    lists.filter(staffIsActive).map((emp) => normalizeName(emp.name))
-  );
   const byName = new Map();
-  lists.forEach((emp) => {
+  [...(older || []), ...(newer || [])].forEach((emp) => {
     if (!emp || isPlaceholderEmployee(emp)) return;
     const key = normalizeName(emp.name);
     if (!key) return;
-    const gone = removed[key];
-    if (gone && !gone.restored && !activeKeys.has(key) && !emp.leftOn) return;
     const row = { ...emp };
+    if (staffIsRestored(removed, row)) row.leftOn = "";
+    else applyTombstoneLeave(row, staffTombstone(removed, row));
     const prev = byName.get(key);
     if (!prev) {
       byName.set(key, row);
       return;
     }
     if (row.id && !prev.id) prev.id = row.id;
-    if (activeKeys.has(key)) prev.leftOn = "";
+    if (staffIsRestored(removed, row)) prev.leftOn = "";
     else if (row.leftOn && (!prev.leftOn || row.leftOn < prev.leftOn)) prev.leftOn = row.leftOn;
   });
   return [...byName.values()];
@@ -881,16 +896,7 @@ function mergePacked(local, incoming) {
   const localNewer = Number(local.updatedAt || 0) >= Number(incoming.updatedAt || 0);
   const older = localNewer ? incoming : local;
   const newer = localNewer ? local : incoming;
-  const removedStaff = pruneRemovedStaff(
-    {
-      removedStaff: mergeRemovedStaff(local.removedStaff, incoming.removedStaff),
-      venues: {
-        tangiers: older.venues?.tangiers,
-        shishka: older.venues?.shishka,
-      },
-    },
-    newer.venues
-  );
+  const removedStaff = mergeRemovedStaff(local.removedStaff, incoming.removedStaff);
   return {
     app: "comfort-journal",
     updatedAt: Math.max(Number(local.updatedAt || 0), Number(incoming.updatedAt || 0)),
@@ -901,18 +907,6 @@ function mergePacked(local, incoming) {
       shishka: mergeVenue(older.venues?.shishka, newer.venues?.shishka, removedStaff),
     },
   };
-}
-
-function pruneRemovedStaff(root, extraVenues) {
-  const removed = { ...(root?.removedStaff || {}) };
-  const venues = [root?.venues?.tangiers, root?.venues?.shishka, extraVenues?.tangiers, extraVenues?.shishka];
-  venues.forEach((venue) => {
-    (venue?.employees || []).forEach((emp) => {
-      if (!staffIsActive(emp)) return;
-      delete removed[normalizeName(emp.name)];
-    });
-  });
-  return removed;
 }
 
 function shouldUseRemote(remote, local) {
@@ -1467,8 +1461,9 @@ function shareStaffIn(root = db) {
     if (emp.leftOn && (!prev.leftOn || emp.leftOn < prev.leftOn)) prev.leftOn = emp.leftOn;
   });
   const removed = root.removedStaff || {};
-  byName.forEach((emp, key) => {
-    if (!emp.leftOn && removed[key]) delete removed[key];
+  byName.forEach((emp) => {
+    if (staffIsRestored(removed, emp)) emp.leftOn = "";
+    else applyTombstoneLeave(emp, staffTombstone(removed, emp));
   });
   const merged = [...byName.values()];
   const nameToId = new Map(merged.map((emp) => [normalizeName(emp.name), emp.id]));
@@ -2025,11 +2020,17 @@ function periodAfterLeave(emp) {
   return days.length > 0 && toISODate(days[0]) > emp.leftOn;
 }
 
+function staffLeaveDate(emp) {
+  return emp?.leftOn || staffTombstone(db.removedStaff, emp)?.leftOn || "";
+}
+
 function visibleEmployeesIn(venue) {
   return sharedEmployees().filter((emp) => {
     if (isPlaceholderEmployee(emp)) return false;
-    if (!emp.leftOn) return true;
-    if (periodAfterLeave(emp)) return false;
+    const leftOn = staffLeaveDate(emp);
+    if (!leftOn) return true;
+    const row = { ...emp, leftOn };
+    if (periodAfterLeave(row)) return false;
     return empHasPeriodWorkIn(venue, emp);
   });
 }
@@ -2037,8 +2038,10 @@ function visibleEmployeesIn(venue) {
 function visibleEmployeesAll() {
   return sharedEmployees().filter((emp) => {
     if (isPlaceholderEmployee(emp)) return false;
-    if (!emp.leftOn) return true;
-    if (periodAfterLeave(emp)) return false;
+    const leftOn = staffLeaveDate(emp);
+    if (!leftOn) return true;
+    const row = { ...emp, leftOn };
+    if (periodAfterLeave(row)) return false;
     return venueIds().some((id) => empHasPeriodWorkIn(venueState(id), emp));
   });
 }
@@ -2048,7 +2051,7 @@ function visibleEmployees() {
 }
 
 function activeEmployees() {
-  return sharedEmployees().filter((emp) => !emp.leftOn);
+  return sharedEmployees().filter((emp) => !staffLeaveDate(emp));
 }
 
 function rosterHtml(venueId) {
@@ -2502,11 +2505,6 @@ function cycleCell(btn) {
     other.scheduleAt = now;
   } else {
     venue.schedule[iso][empId] = shiftEntry("", now);
-  }
-  const emp = sharedEmployees().find((row) => row.id === empId);
-  if (emp?.leftOn) {
-    emp.leftOn = "";
-    if (db.removedStaff) delete db.removedStaff[normalizeName(emp.name)];
   }
   venue.scheduleAt = now;
   save();
@@ -4192,6 +4190,7 @@ $("#timesheetVenues")?.addEventListener("click", (e) => {
       at: Date.now(),
       leftOn: emp.leftOn || todayISO(),
       id: emp.id,
+      restored: false,
     };
     if (emp.leftOn || isPlaceholderEmployee(emp)) {
       setSharedEmployees(people.filter((row) => row.id !== emp.id));
@@ -4208,6 +4207,7 @@ $("#timesheetVenues")?.addEventListener("click", (e) => {
       });
     }
     save();
+    flushCloud();
     renderShifts();
   }
 });
@@ -4262,18 +4262,24 @@ $("#addEmployeeForm").addEventListener("submit", (e) => {
   const people = sharedEmployees();
   const existing = people.find((emp) => normalizeName(emp.name) === normalizeName(name));
   if (existing) {
-    if (existing.leftOn) {
+    if (existing.leftOn || staffTombstone(db.removedStaff, existing)) {
       existing.leftOn = "";
-      if (db.removedStaff) delete db.removedStaff[normalizeName(name)];
+      if (!db.removedStaff) db.removedStaff = {};
+      db.removedStaff[normalizeName(name)] = { at: Date.now(), restored: true, id: existing.id };
       save();
+      flushCloud();
       e.target.reset();
       renderShifts();
     }
     return;
   }
-  people.push({ id: uid(), name });
+  const row = { id: uid(), name };
+  people.push(row);
+  if (!db.removedStaff) db.removedStaff = {};
+  db.removedStaff[normalizeName(name)] = { at: Date.now(), restored: true, id: row.id };
   setSharedEmployees(people);
   save();
+  flushCloud();
   e.target.reset();
   renderShifts();
 });
