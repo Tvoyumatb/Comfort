@@ -963,6 +963,15 @@ input[type="number"] {
   min-width: 0;
 }
 
+.rev-used {
+  display: block;
+  min-height: 1.2em;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.2;
+  text-align: center;
+}
+
 .rev-field-net .rev-grams {
   display: block;
   padding: 8px 2px 0;
